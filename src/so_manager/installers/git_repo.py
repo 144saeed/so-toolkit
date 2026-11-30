@@ -15,6 +15,7 @@ SHELL_PLUGIN_DIR = Path.home() / ".config" / "so" / "plugins.d"
 
 class GitRepoInstaller(InstallerPlugin):
     method = "git_repo"
+    supports_upgrade = True
 
     def _repo_path(self, item: CatalogItem) -> Path:
         return REPOS_DIR / item.key

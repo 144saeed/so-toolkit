@@ -23,6 +23,7 @@ class CatalogItem:
 
 class InstallerPlugin(ABC):
     method: str = ""
+    supports_upgrade: bool = False
 
     @abstractmethod
     def is_installed(self, item: CatalogItem) -> bool:

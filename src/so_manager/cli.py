@@ -180,10 +180,8 @@ def update_system() -> None:
         "[bold blue]=== [1/3] Updating Installed External & Custom Tools ===[/bold blue]"
     )
     for item in load_catalog():
-        if (
-            item.method in {"github", "custom", "git_repo", "uv_tool"}
-            and item.is_installed()
-        ):
+        installer = get_installer(item.method)
+        if installer and installer.supports_upgrade and item.is_installed():
             _dispatch_install(item)
 
     console.print("\n[bold blue]=== [2/3] Updating Ubuntu APT Packages ===[/bold blue]")

@@ -11,6 +11,7 @@ console = Console()
 
 class UvToolInstaller(InstallerPlugin):
     method = "uv_tool"
+    supports_upgrade = True
 
     def is_installed(self, item: CatalogItem) -> bool:
         binary = item.raw.get("binary", item.key)

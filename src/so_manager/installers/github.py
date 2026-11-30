@@ -20,6 +20,7 @@ BIN_DIR = Path.home() / ".local" / "bin"
 
 class GitHubReleaseInstaller(InstallerPlugin):
     method = "github"
+    supports_upgrade = True
 
     def is_installed(self, item: CatalogItem) -> bool:
         binary = item.raw.get("binary", "")

@@ -29,6 +29,7 @@ def _write_desktop(app_name: str, content: str) -> None:
 
 class CustomInstaller(InstallerPlugin):
     method = "custom"
+    supports_upgrade = True
 
     def is_installed(self, item: CatalogItem) -> bool:
         binary = item.raw.get("binary", "")

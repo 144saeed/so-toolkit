@@ -14,15 +14,7 @@ def _parse_catalog_file(path: Path) -> dict[str, CatalogItem]:
         return {}
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     parsed: dict[str, CatalogItem] = {}
-    methods = set(registered_methods()) | {
-        "apt",
-        "apt_repo",
-        "flatpak",
-        "github",
-        "custom",
-        "git_repo",
-        "uv_tool",
-    }
+    methods = set(registered_methods())
 
     for method in methods:
         section = data.get(method, {})
