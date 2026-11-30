@@ -18,17 +18,36 @@ from so_manager.ui import fzf_choose_one, fzf_select_items, render_catalog_table
 
 app = typer.Typer(
     name="so",
-    help="SO Unified Ubuntu System, Package, and AI DevUtils Manager",
+    help=(
+        "[bold cyan]SO Toolkit[/bold cyan] — Modular Ubuntu System Orchestrator & "
+        "AI-Ready Project DevUtils CLI.\n\n"
+        "Run [bold]so[/bold] without arguments to launch the interactive fzf dashboard.\n\n"
+        "[dim]Examples:\n"
+        "  so install --default          Install all core default packages\n"
+        "  so install --profile science  Install scientific/HPC toolchain\n"
+        "  so dev init                   Scaffold AI context bundler in current project\n"
+        "  so doctor                     Run system & dependency health diagnostics[/dim]"
+    ),
+    rich_markup_mode="rich",
     invoke_without_command=True,
     no_args_is_help=False,
 )
-dev_app = typer.Typer(help="Manage per-project AI context bundling (devutils)")
-bg_app = typer.Typer(help="Manage dynamic desktop wallpapers and systemd timer")
-config_app = typer.Typer(help="Manage personal XDG configuration (~/.config/so)")
+dev_app = typer.Typer(
+    help="Scaffold and update per-project AI context bundling & Ruff recipes (devutils)",
+    rich_markup_mode="rich",
+)
+bg_app = typer.Typer(
+    help="Manage dynamic desktop wallpapers (Wallhaven/Bing) and systemd timers",
+    rich_markup_mode="rich",
+)
+config_app = typer.Typer(
+    help="Manage personal XDG configuration overrides (~/.config/so)",
+    rich_markup_mode="rich",
+)
 
-app.add_typer(dev_app, name="dev")
-app.add_typer(bg_app, name="bg")
-app.add_typer(config_app, name="config")
+app.add_typer(dev_app, name="dev", rich_help_panel="Project & Desktop Modules")
+app.add_typer(bg_app, name="bg", rich_help_panel="Project & Desktop Modules")
+app.add_typer(config_app, name="config", rich_help_panel="Diagnostics & Configuration")
 
 console = Console()
 
@@ -101,7 +120,7 @@ def main_callback(ctx: typer.Context) -> None:
             input("Press ENTER to return...")
 
 
-@app.command("list")
+@app.command("list", rich_help_panel="Package & System Management")
 def list_packages(
     profile: Annotated[
         str | None,
@@ -115,7 +134,7 @@ def list_packages(
     render_catalog_table(items)
 
 
-@app.command("install")
+@app.command("install", rich_help_panel="Package & System Management")
 def install_packages(
     keys: Annotated[
         list[str] | None,
@@ -154,7 +173,7 @@ def install_packages(
         _dispatch_install(item)
 
 
-@app.command("update")
+@app.command("update", rich_help_panel="Package & System Management")
 def update_system() -> None:
     """Upgrade installed GitHub/custom/git binaries, APT, and Flatpak packages."""
     console.print(
@@ -182,7 +201,7 @@ def update_system() -> None:
     console.print("[bold green][✔] Full system upgrade completed![/bold green]")
 
 
-@app.command("clean")
+@app.command("clean", rich_help_panel="Package & System Management")
 def clean_system() -> None:
     """Clean trash, thumbnail cache, APT cache, and unused Flatpak runtimes."""
     console.print("[blue][*] Cleaning user trash and thumbnail caches...[/blue]")
@@ -203,7 +222,7 @@ def clean_system() -> None:
     console.print("[green][✔] System cleanup finished.[/green]")
 
 
-@app.command("doctor")
+@app.command("doctor", rich_help_panel="Diagnostics & Configuration")
 def doctor_cmd() -> None:
     """Run system diagnostics and verify dependencies, PATH, and timers."""
     run_doctor()
