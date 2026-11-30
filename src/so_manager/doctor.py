@@ -17,6 +17,7 @@ def _check_timer() -> tuple[bool, str]:
         return False, "systemctl unavailable"
     res = subprocess.run(
         ["systemctl", "--user", "is-active", "sobg.timer"],
+        check=False,
         capture_output=True,
         text=True,
     )

@@ -42,27 +42,43 @@ WantedBy=timers.target
     (SYSTEMD_DIR / "sobg.service").write_text(service_content, encoding="utf-8")
     (SYSTEMD_DIR / "sobg.timer").write_text(timer_content, encoding="utf-8")
     subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
-    subprocess.run(["systemctl", "--user", "enable", "--now", "sobg.timer"], check=False)
+    subprocess.run(
+        ["systemctl", "--user", "enable", "--now", "sobg.timer"], check=False
+    )
     console.print(f"[green][✔] Wallpaper timer enabled ({calendar}).[/green]")
 
 
 def toggle_timer() -> None:
-    res = subprocess.run(["systemctl", "--user", "is-active", "sobg.timer"], capture_output=True, text=True)
+    res = subprocess.run(
+        ["systemctl", "--user", "is-active", "sobg.timer"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
     if res.stdout.strip() == "active":
-        subprocess.run(["systemctl", "--user", "disable", "--now", "sobg.timer"], check=False)
+        subprocess.run(
+            ["systemctl", "--user", "disable", "--now", "sobg.timer"], check=False
+        )
         console.print("[yellow][!] Wallpaper timer disabled.[/yellow]")
     else:
         if not (SYSTEMD_DIR / "sobg.timer").exists():
             install_timer()
         else:
-            subprocess.run(["systemctl", "--user", "enable", "--now", "sobg.timer"], check=False)
+            subprocess.run(
+                ["systemctl", "--user", "enable", "--now", "sobg.timer"], check=False
+            )
             console.print("[green][✔] Wallpaper timer enabled.[/green]")
 
 
 def interactive_bg_menu() -> None:
     while True:
         cfg = get_config()
-        res = subprocess.run(["systemctl", "--user", "is-active", "sobg.timer"], capture_output=True, text=True)
+        res = subprocess.run(
+            ["systemctl", "--user", "is-active", "sobg.timer"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
         timer_state = res.stdout.strip() or "inactive"
         count = len(list(WALLPAPER_DIR.glob("*.jpg"))) if WALLPAPER_DIR.exists() else 0
 
@@ -82,7 +98,11 @@ def interactive_bg_menu() -> None:
         if choice.startswith("1)"):
             run_fetch()
         elif choice.startswith("2)"):
-            files = sorted(WALLPAPER_DIR.glob("*.jpg"), reverse=True) if WALLPAPER_DIR.exists() else []
+            files = (
+                sorted(WALLPAPER_DIR.glob("*.jpg"), reverse=True)
+                if WALLPAPER_DIR.exists()
+                else []
+            )
             if not files:
                 console.print("[yellow]No cached wallpapers found.[/yellow]")
                 continue
@@ -92,7 +112,15 @@ def interactive_bg_menu() -> None:
                 console.print(f"[green][✔] Applied {Path(picked).name}[/green]")
         elif choice.startswith("3)"):
             cat = fzf_choose_one(
-                ["bing", "nature", "architecture", "dark", "minimalist", "space", "Custom..."],
+                [
+                    "bing",
+                    "nature",
+                    "architecture",
+                    "dark",
+                    "minimalist",
+                    "space",
+                    "Custom...",
+                ],
                 prompt="Category",
             )
             if cat == "Custom...":

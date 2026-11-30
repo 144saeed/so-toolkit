@@ -42,9 +42,11 @@ def build_tree(
             if entry.name in collapse_dirs:
                 try:
                     file_count = sum(1 for _ in entry.rglob("*") if _.is_file())
-                except Exception:
+                except OSError:
                     file_count = 0
-                lines.append(f"{prefix}{connector}{entry.name}/ [{file_count} files collapsed]")
+                lines.append(
+                    f"{prefix}{connector}{entry.name}/ [{file_count} files collapsed]"
+                )
             else:
                 lines.append(f"{prefix}{connector}{entry.name}/")
                 lines.extend(
@@ -74,7 +76,9 @@ def generate_profile(name: str, cfg: dict) -> None:
     collapse_dirs = cfg.get("collapse_dirs", [])
 
     header = f"{root.resolve().name}/" if str(root) == "." else f"{root}/"
-    tree_lines = [header] + build_tree(root, "", 1, max_depth, ignore_patterns, collapse_dirs)
+    tree_lines = [header] + build_tree(
+        root, "", 1, max_depth, ignore_patterns, collapse_dirs
+    )
 
     out_file = REPORTS_DIR / f"tree-{name}.txt"
     out_file.write_text("\n".join(tree_lines) + "\n", encoding="utf-8")
@@ -96,7 +100,9 @@ def main() -> None:
     elif target in profiles:
         generate_profile(target, profiles[target])
     else:
-        print(f"Unknown tree profile '{target}'. Available: {', '.join(profiles.keys())}")
+        print(
+            f"Unknown tree profile '{target}'. Available: {', '.join(profiles.keys())}"
+        )
         sys.exit(1)
 
 

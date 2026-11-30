@@ -42,7 +42,7 @@ def build_tree(
             if entry.name in collapse_dirs:
                 try:
                     file_count = sum(1 for _ in entry.rglob("*") if _.is_file())
-                except Exception:
+                except OSError:
                     file_count = 0
                 lines.append(f"{prefix}{connector}{entry.name}/ [{file_count} files collapsed]")
             else:

@@ -1,6 +1,8 @@
 import shutil
 import subprocess
+import urllib.error
 from pathlib import Path
+from typing import Annotated
 
 import typer
 from rich.console import Console
@@ -40,7 +42,12 @@ def _dispatch_install(item: CatalogItem) -> None:
         return
     try:
         installer.install(item)
-    except Exception as exc:
+    except (
+        subprocess.CalledProcessError,
+        urllib.error.URLError,
+        OSError,
+        KeyError,
+    ) as exc:
         console.print(f"[red][✘] Failed to install '{item.key}': {exc}[/red]")
 
 
@@ -96,9 +103,10 @@ def main_callback(ctx: typer.Context) -> None:
 
 @app.command("list")
 def list_packages(
-    profile: str | None = typer.Option(
-        None, "--profile", "-p", help="Filter by profile (core/science/extra)"
-    ),
+    profile: Annotated[
+        str | None,
+        typer.Option("--profile", "-p", help="Filter by profile (core/science/extra)"),
+    ] = None,
 ) -> None:
     """Display declarative catalog and current installation status."""
     items = load_catalog()
@@ -109,15 +117,20 @@ def list_packages(
 
 @app.command("install")
 def install_packages(
-    keys: list[str] | None = typer.Argument(
-        None, help="Specific catalog keys to install"
-    ),
-    default: bool = typer.Option(
-        False, "--default", "-d", help="Install all items marked default=true"
-    ),
-    profile: str | None = typer.Option(
-        None, "--profile", "-p", help="Install all items in a profile (e.g., science)"
-    ),
+    keys: Annotated[
+        list[str] | None,
+        typer.Argument(help="Specific catalog keys to install"),
+    ] = None,
+    default: Annotated[
+        bool,
+        typer.Option("--default", "-d", help="Install all items marked default=true"),
+    ] = False,
+    profile: Annotated[
+        str | None,
+        typer.Option(
+            "--profile", "-p", help="Install all items in a profile (e.g., science)"
+        ),
+    ] = None,
 ) -> None:
     """Install packages by key, --default flag, --profile, or interactive fzf selection."""
     catalog = load_catalog()
@@ -201,9 +214,10 @@ def doctor_cmd() -> None:
 # ------------------------------------------------------------------------------
 @dev_app.command("init")
 def dev_init(
-    path: Path | None = typer.Argument(
-        None, help="Target project directory (defaults to CWD)"
-    ),
+    path: Annotated[
+        Path | None,
+        typer.Argument(help="Target project directory (defaults to CWD)"),
+    ] = None,
 ) -> None:
     """Initialize devutils (justfile, trees, repomix bundler) in a project."""
     init_or_update_devutils(target_dir=path, update_only=False)
@@ -211,9 +225,10 @@ def dev_init(
 
 @dev_app.command("update")
 def dev_update(
-    path: Path | None = typer.Argument(
-        None, help="Target project directory (defaults to CWD)"
-    ),
+    path: Annotated[
+        Path | None,
+        typer.Argument(help="Target project directory (defaults to CWD)"),
+    ] = None,
 ) -> None:
     """Update devutils core scripts without overwriting user configs or project.just."""
     init_or_update_devutils(target_dir=path, update_only=True)
@@ -246,9 +261,10 @@ def bg_fetch() -> None:
 
 @bg_app.command("enable")
 def bg_enable(
-    schedule: str = typer.Option(
-        "*-*-* 08,20:00:00", "--schedule", "-s", help="Systemd OnCalendar schedule"
-    ),
+    schedule: Annotated[
+        str,
+        typer.Option("--schedule", "-s", help="Systemd OnCalendar schedule"),
+    ] = "*-*-* 08,20:00:00",
 ) -> None:
     """Install and enable the systemd user timer for automatic wallpapers."""
     install_timer(schedule)

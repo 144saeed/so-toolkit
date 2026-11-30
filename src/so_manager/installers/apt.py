@@ -19,6 +19,7 @@ class AptInstaller(InstallerPlugin):
             return False
         res = subprocess.run(
             ["dpkg-query", "-W", "-f=${Status}\n", *pkgs],
+            check=False,
             capture_output=True,
             text=True,
         )

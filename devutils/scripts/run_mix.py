@@ -98,7 +98,9 @@ def copy_to_clipboard(target: str) -> None:
     if shutil.which("wl-copy"):
         subprocess.run(["wl-copy"], input=text, text=True, check=True)
     elif shutil.which("xclip"):
-        subprocess.run(["xclip", "-selection", "clipboard"], input=text, text=True, check=True)
+        subprocess.run(
+            ["xclip", "-selection", "clipboard"], input=text, text=True, check=True
+        )
     else:
         print("Error: No clipboard tool found (install wl-copy or xclip).")
         sys.exit(1)
@@ -108,18 +110,27 @@ def copy_to_clipboard(target: str) -> None:
 
 def sync_just_modules() -> None:
     extra_files = sorted(
-        p.name for p in JUST_DIR.glob("*.just") if p.name not in {"dev.just", "project.just"}
+        p.name
+        for p in JUST_DIR.glob("*.just")
+        if p.name not in {"dev.just", "project.just"}
     )
-    existing = PROJECT_JUST_PATH.read_text(encoding="utf-8") if PROJECT_JUST_PATH.exists() else ""
+    existing = (
+        PROJECT_JUST_PATH.read_text(encoding="utf-8")
+        if PROJECT_JUST_PATH.exists()
+        else ""
+    )
     lines = [
         line
         for line in existing.splitlines()
-        if not line.strip().startswith("import '") and not line.strip().startswith("import? '")
+        if not line.strip().startswith("import '")
+        and not line.strip().startswith("import? '")
     ]
     imports = [f"import '{name}'" for name in extra_files]
     new_content = "\n".join(imports + ([""] if imports else []) + lines).strip() + "\n"
     PROJECT_JUST_PATH.write_text(new_content, encoding="utf-8")
-    print(f"[OK] Synced {len(extra_files)} extra just file(s) into {PROJECT_JUST_PATH}.")
+    print(
+        f"[OK] Synced {len(extra_files)} extra just file(s) into {PROJECT_JUST_PATH}."
+    )
 
 
 def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
@@ -141,7 +152,9 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
     repomix_bin = shutil.which("repomix")
     cmd_prefix = [repomix_bin] if repomix_bin else ["npx", "--yes", "repomix"]
 
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=True, encoding="utf-8") as tmp:
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".json", delete=True, encoding="utf-8"
+    ) as tmp:
         json.dump(merged, tmp, indent=2)
         tmp.flush()
         print(f"[RUN] Bundling '{name}' -> {out_file}")
@@ -151,7 +164,10 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
         notes_text = NOTES_PATH.read_text(encoding="utf-8").strip()
         if notes_text and out_file.exists():
             original = out_file.read_text(encoding="utf-8")
-            out_file.write_text(f"<project_notes>\n{notes_text}\n</project_notes>\n\n{original}", encoding="utf-8")
+            out_file.write_text(
+                f"<project_notes>\n{notes_text}\n</project_notes>\n\n{original}",
+                encoding="utf-8",
+            )
 
 
 def main() -> None:

@@ -19,7 +19,9 @@ def render_catalog_table(items: list[CatalogItem]) -> None:
 
     for item in items:
         installed = item.is_installed()
-        status_str = "[green]✔ Installed[/green]" if installed else "[dim]✘ Missing[/dim]"
+        status_str = (
+            "[green]✔ Installed[/green]" if installed else "[dim]✘ Missing[/dim]"
+        )
         prof_str = f"{item.profile}*" if item.default else item.profile
         table.add_row(item.key, item.method, prof_str, status_str, item.desc)
 
@@ -27,7 +29,9 @@ def render_catalog_table(items: list[CatalogItem]) -> None:
     console.print("[dim]* Included in --default profile[/dim]\n")
 
 
-def fzf_select_items(items: list[CatalogItem], prompt: str = "Select items") -> list[CatalogItem]:
+def fzf_select_items(
+    items: list[CatalogItem], prompt: str = "Select items"
+) -> list[CatalogItem]:
     if not shutil.which("fzf"):
         console.print("[red]Error: 'fzf' is required for interactive selection.[/red]")
         return []
@@ -51,6 +55,7 @@ def fzf_select_items(items: list[CatalogItem], prompt: str = "Select items") -> 
             "--layout=reverse",
             "--border=rounded",
         ],
+        check=False,
         input="\n".join(lines),
         text=True,
         capture_output=True,
@@ -78,6 +83,7 @@ def fzf_choose_one(options: list[str], prompt: str = "Choose action") -> str | N
             "--layout=reverse",
             "--border=rounded",
         ],
+        check=False,
         input="\n".join(options),
         text=True,
         capture_output=True,

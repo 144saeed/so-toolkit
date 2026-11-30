@@ -17,7 +17,7 @@ class FlatpakInstaller(InstallerPlugin):
             return False
         app_id = item.raw.get("app_id", "")
         res = subprocess.run(
-            ["flatpak", "info", app_id], capture_output=True, text=True
+            ["flatpak", "info", app_id], check=False, capture_output=True, text=True
         )
         return res.returncode == 0
 

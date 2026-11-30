@@ -22,7 +22,9 @@ def _write_desktop(app_name: str, content: str) -> None:
     desktop_file = APPS_DIR / f"{app_name}.desktop"
     desktop_file.write_text(content.strip() + "\n", encoding="utf-8")
     desktop_file.chmod(0o755)
-    subprocess.run(["update-desktop-database", str(APPS_DIR)], capture_output=True)
+    subprocess.run(
+        ["update-desktop-database", str(APPS_DIR)], check=False, capture_output=True
+    )
 
 
 class CustomInstaller(InstallerPlugin):
@@ -173,7 +175,7 @@ MimeType=x-scheme-handler/zotero;
             )
             return
         res = subprocess.run(
-            ["code", "--list-extensions"], capture_output=True, text=True
+            ["code", "--list-extensions"], check=False, capture_output=True, text=True
         )
         installed = {line.strip().lower() for line in res.stdout.splitlines()}
         wanted = [

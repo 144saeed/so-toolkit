@@ -14,11 +14,14 @@ def _update_gitignore(project_dir: Path) -> None:
     patterns = ["# Editor & DevUtils", ".obsidian/", ".vscode/", "devutils/reports/"]
 
     is_python = any(
-        (project_dir / marker).exists() for marker in ("pyproject.toml", "requirements.txt", "src")
+        (project_dir / marker).exists()
+        for marker in ("pyproject.toml", "requirements.txt", "src")
     ) or bool(list(project_dir.glob("*.py")))
 
     if is_python:
-        patterns.extend(["# Python", "__pycache__/", "*.py[cod]", ".venv/", ".pytest_cache/"])
+        patterns.extend(
+            ["# Python", "__pycache__/", "*.py[cod]", ".venv/", ".pytest_cache/"]
+        )
 
     added = False
     for pat in patterns:
@@ -30,7 +33,9 @@ def _update_gitignore(project_dir: Path) -> None:
         gi.write_text("\n".join(existing).strip() + "\n", encoding="utf-8")
 
 
-def init_or_update_devutils(target_dir: Path | None = None, update_only: bool = False) -> None:
+def init_or_update_devutils(
+    target_dir: Path | None = None, update_only: bool = False
+) -> None:
     proj = (target_dir or Path.cwd()).resolve()
     tpl_dir = get_repo_root() / "src" / "so_manager" / "templates" / "devutils"
 
@@ -42,8 +47,12 @@ def init_or_update_devutils(target_dir: Path | None = None, update_only: bool = 
     # Core runtime files (always written on init and --update)
     shutil.copy2(tpl_dir / "justfile.tpl", proj / "justfile")
     shutil.copy2(tpl_dir / "dev.just.tpl", proj / "devutils" / "just" / "dev.just")
-    shutil.copy2(tpl_dir / "make_tree.py.tpl", proj / "devutils" / "scripts" / "make_tree.py")
-    shutil.copy2(tpl_dir / "run_mix.py.tpl", proj / "devutils" / "scripts" / "run_mix.py")
+    shutil.copy2(
+        tpl_dir / "make_tree.py.tpl", proj / "devutils" / "scripts" / "make_tree.py"
+    )
+    shutil.copy2(
+        tpl_dir / "run_mix.py.tpl", proj / "devutils" / "scripts" / "run_mix.py"
+    )
 
     # Project-specific user files (created ONLY if missing; never overwritten on --update)
     project_just = proj / "devutils" / "just" / "project.just"

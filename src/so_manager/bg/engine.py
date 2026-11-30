@@ -4,6 +4,7 @@ import random
 import re
 import shutil
 import subprocess
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -39,12 +40,14 @@ def set_config(key: str, val: str) -> None:
 
 def _get_resolution() -> str:
     if shutil.which("gnome-monitor-config"):
-        res = subprocess.run(["gnome-monitor-config", "-L"], capture_output=True, text=True)
+        res = subprocess.run(
+            ["gnome-monitor-config", "-L"], check=False, capture_output=True, text=True
+        )
         m = re.search(r"\d{3,4}x\d{3,4}", res.stdout)
         if m:
             return m.group(0)
     if shutil.which("xrandr"):
-        res = subprocess.run(["xrandr"], capture_output=True, text=True)
+        res = subprocess.run(["xrandr"], check=False, capture_output=True, text=True)
         for line in res.stdout.splitlines():
             if "*" in line:
                 m = re.search(r"\d{3,4}x\d{3,4}", line)
@@ -63,7 +66,7 @@ def _fetch_bing(target: Path) -> bool:
             return False
         urllib.request.urlretrieve(f"https://www.bing.com{rel_url}", target)
         return target.exists() and target.stat().st_size > 0
-    except Exception:
+    except (urllib.error.URLError, json.JSONDecodeError, OSError, TimeoutError):
         return False
 
 
@@ -79,19 +82,33 @@ def _fetch_wallhaven(target: Path, category: str) -> bool:
         if not img_url:
             return False
         req_img = urllib.request.Request(img_url, headers={"User-Agent": "so-manager"})
-        with urllib.request.urlopen(req_img, timeout=20) as resp, open(target, "wb") as f:
+        with (
+            urllib.request.urlopen(req_img, timeout=20) as resp,
+            open(target, "wb") as f,
+        ):
             shutil.copyfileobj(resp, f)
         return target.exists() and target.stat().st_size > 0
-    except Exception:
+    except (urllib.error.URLError, json.JSONDecodeError, OSError, TimeoutError):
         return False
 
 
 def apply_wallpaper(img_path: Path) -> None:
-    os.environ.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/bus")
+    os.environ.setdefault(
+        "DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{os.getuid()}/bus"
+    )
     uri = f"file://{img_path.resolve()}"
-    subprocess.run(["gsettings", "set", "org.gnome.desktop.background", "picture-options", "zoom"], check=False)
-    subprocess.run(["gsettings", "set", "org.gnome.desktop.background", "picture-uri", uri], check=False)
-    subprocess.run(["gsettings", "set", "org.gnome.desktop.background", "picture-uri-dark", uri], check=False)
+    subprocess.run(
+        ["gsettings", "set", "org.gnome.desktop.background", "picture-options", "zoom"],
+        check=False,
+    )
+    subprocess.run(
+        ["gsettings", "set", "org.gnome.desktop.background", "picture-uri", uri],
+        check=False,
+    )
+    subprocess.run(
+        ["gsettings", "set", "org.gnome.desktop.background", "picture-uri-dark", uri],
+        check=False,
+    )
 
 
 def _clean_old(max_retention: int) -> None:
@@ -108,7 +125,11 @@ def run_fetch() -> None:
     max_ret = int(cfg.get("MAX_RETENTION", "25"))
 
     target = WALLPAPER_DIR / f"wallpaper_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
-    ok = _fetch_bing(target) if category.lower() == "bing" else _fetch_wallhaven(target, category)
+    ok = (
+        _fetch_bing(target)
+        if category.lower() == "bing"
+        else _fetch_wallhaven(target, category)
+    )
 
     if ok:
         _clean_old(max_ret)
@@ -120,6 +141,10 @@ def run_fetch() -> None:
         if cached:
             fallback = random.choice(cached)
             apply_wallpaper(fallback)
-            console.print(f"[yellow][!] Download failed; applied cached wallpaper ({fallback.name})[/yellow]")
+            console.print(
+                f"[yellow][!] Download failed; applied cached wallpaper ({fallback.name})[/yellow]"
+            )
         else:
-            console.print("[red][✘] Failed to download wallpaper and no cache available.[/red]")
+            console.print(
+                "[red][✘] Failed to download wallpaper and no cache available.[/red]"
+            )
