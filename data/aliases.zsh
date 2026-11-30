@@ -18,6 +18,13 @@ if command -v fnm &>/dev/null; then
     eval "$(fnm env --use-on-cd)"
 fi
 
+# Load external shell toolkits installed via [git_repo.*] (install_mode = "shell_source")
+if [ -d "$HOME/.config/so/plugins.d" ]; then
+    for plugin_file in "$HOME/.config/so/plugins.d"/*.zsh(N); do
+        source "$plugin_file"
+    done
+fi
+
 # Reduce ESC key timeout in Zsh to avoid accidental Alt+Key triggers
 export KEYTIMEOUT=1
 bindkey -r '\ec' 2>/dev/null || true

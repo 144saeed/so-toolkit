@@ -253,3 +253,26 @@ default = true
 category = "Development"
 desc = "Sync VS Code extensions from data/vscode_extensions.txt"
 binary = "code"
+
+# ------------------------------------------------------------------------------
+# 6. Python CLI Tools (Installed globally via uv tool)
+# ------------------------------------------------------------------------------
+[uv_tool.ruff]
+profile = "core"
+default = true
+category = "Development"
+desc = "Extremely fast Python linter and code formatter"
+package = "ruff"
+binary = "ruff"
+
+# ------------------------------------------------------------------------------
+# 7. External Git Toolkits (Cloned to ~/.local/share/so/repos/)
+# Example:
+# [git_repo.my_toolkit]
+# profile = "extra"
+# default = false
+# category = "Toolkits"
+# desc = "Custom GitHub toolkit"
+# url = "https://github.com/user/repo.git"
+# install_mode = "uv_tool" # uv_tool | symlink | shell_source
+# ------------------------------------------------------------------------------
