@@ -1,0 +1,192 @@
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+BUNDLES_PATH = Path("devutils/configs/bundles.json")
+REPORTS_DIR = Path("devutils/reports")
+NOTES_PATH = Path("devutils/configs/notes.md")
+JUST_DIR = Path("devutils/just")
+PROJECT_JUST_PATH = JUST_DIR / "project.just"
+
+BASE_REPOMIX_CONFIG = {
+    "output": {
+        "style": "xml",
+        "fileSummary": True,
+        "directoryStructure": True,
+        "removeComments": False,
+        "removeEmptyLines": False,
+        "showLineNumbers": False,
+        "topFilesLength": 10,
+        "copyToClipboard": False,
+    },
+    "ignore": {
+        "useGitignore": True,
+        "useDefaultPatterns": True,
+        "customPatterns": [
+            "devutils/reports/**",
+            "**/.venv/**",
+            "**/__pycache__/**",
+            "*.tmp",
+        ],
+    },
+}
+
+SYSTEM_PROFILES = {
+    "devutils": {
+        "include": ["justfile", "devutils/just/**", "devutils/scripts/**"],
+        "ignore": [],
+    },
+    "devconfigs": {
+        "include": ["devutils/configs/**"],
+        "ignore": [],
+    },
+}
+
+
+def load_bundles() -> dict:
+    if not BUNDLES_PATH.exists():
+        return {"trees": {}, "repomix": {}}
+    return json.loads(BUNDLES_PATH.read_text(encoding="utf-8"))
+
+
+def show_info() -> None:
+    data = load_bundles()
+    trees = list(data.get("trees", {}).keys())
+    mixes = list(data.get("repomix", {}).keys())
+    print("=== Configured Profiles ===")
+    print("Trees:          ", ", ".join(trees) if trees else "(none)")
+    print("Project Bundles:", ", ".join(mixes) if mixes else "(none)")
+    print("System Bundles:  devutils, devconfigs")
+
+
+def show_status() -> None:
+    files = sorted(REPORTS_DIR.glob("*.txt"))
+    if not files:
+        print("Reports directory is empty.")
+        return
+
+    print("\n=== Generated Reports Summary ===")
+    print(f"{'File':<32} | {'Size (KB)':>10} | {'Est. Tokens':>12}")
+    print("-" * 60)
+    total_tokens = 0
+    for f in files:
+        content = f.read_text(encoding="utf-8", errors="ignore")
+        size_kb = f.stat().st_size / 1024
+        est_tokens = len(content) // 4
+        total_tokens += est_tokens
+        print(f"{f.name:<32} | {size_kb:>10.1f} | {est_tokens:>12,}")
+    print("-" * 60)
+    print(f"{'TOTAL':<32} | {'':>10} | {total_tokens:>12,}\n")
+
+
+def copy_to_clipboard(target: str) -> None:
+    candidates = [
+        REPORTS_DIR / target,
+        REPORTS_DIR / f"{target}.txt",
+        REPORTS_DIR / f"repomix-{target}.txt",
+        REPORTS_DIR / f"tree-{target}.txt",
+    ]
+    found = next((p for p in candidates if p.exists() and p.is_file()), None)
+    if not found:
+        print(f"Error: Could not find report matching '{target}' in {REPORTS_DIR}/")
+        sys.exit(1)
+
+    text = found.read_text(encoding="utf-8")
+    if shutil.which("wl-copy"):
+        subprocess.run(["wl-copy"], input=text, text=True, check=True)
+    elif shutil.which("xclip"):
+        subprocess.run(["xclip", "-selection", "clipboard"], input=text, text=True, check=True)
+    else:
+        print("Error: No clipboard tool found (install wl-copy or xclip).")
+        sys.exit(1)
+
+    print(f"[OK] Copied {found.name} ({len(text) // 4:,} est. tokens) to clipboard.")
+
+
+def sync_just_modules() -> None:
+    extra_files = sorted(
+        p.name for p in JUST_DIR.glob("*.just") if p.name not in {"dev.just", "project.just"}
+    )
+    existing = PROJECT_JUST_PATH.read_text(encoding="utf-8") if PROJECT_JUST_PATH.exists() else ""
+    lines = [
+        line
+        for line in existing.splitlines()
+        if not line.strip().startswith("import '") and not line.strip().startswith("import? '")
+    ]
+    imports = [f"import '{name}'" for name in extra_files]
+    new_content = "\n".join(imports + ([""] if imports else []) + lines).strip() + "\n"
+    PROJECT_JUST_PATH.write_text(new_content, encoding="utf-8")
+    print(f"[OK] Synced {len(extra_files)} extra just file(s) into {PROJECT_JUST_PATH}.")
+
+
+def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
+    merged = json.loads(json.dumps(BASE_REPOMIX_CONFIG))
+    if "include" in profile_cfg:
+        merged["include"] = profile_cfg["include"]
+
+    base_patterns = merged["ignore"]["customPatterns"]
+    if not is_system:
+        base_patterns.extend(["devutils/**", "justfile"])
+
+    user_ignore = profile_cfg.get("ignore", [])
+    if isinstance(user_ignore, list):
+        base_patterns.extend(user_ignore)
+
+    out_file = REPORTS_DIR / f"repomix-{name}.txt"
+    merged["output"]["filePath"] = str(out_file)
+
+    repomix_bin = shutil.which("repomix")
+    cmd_prefix = [repomix_bin] if repomix_bin else ["npx", "--yes", "repomix"]
+
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=True, encoding="utf-8") as tmp:
+        json.dump(merged, tmp, indent=2)
+        tmp.flush()
+        print(f"[RUN] Bundling '{name}' -> {out_file}")
+        subprocess.run(cmd_prefix + ["-c", tmp.name], check=True)
+
+    if not is_system and NOTES_PATH.exists():
+        notes_text = NOTES_PATH.read_text(encoding="utf-8").strip()
+        if notes_text and out_file.exists():
+            original = out_file.read_text(encoding="utf-8")
+            out_file.write_text(f"<project_notes>\n{notes_text}\n</project_notes>\n\n{original}", encoding="utf-8")
+
+
+def main() -> None:
+    arg = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if arg == "--info":
+        show_info()
+        return
+    if arg == "--status":
+        show_status()
+        return
+    if arg == "--sync":
+        sync_just_modules()
+        return
+    if arg == "--clip":
+        if len(sys.argv) < 3:
+            print("Usage: run_mix.py --clip <target>")
+            sys.exit(1)
+        copy_to_clipboard(sys.argv[2])
+        return
+
+    data = load_bundles()
+    project_mixes = data.get("repomix", {})
+
+    if arg == "all":
+        for name, cfg in project_mixes.items():
+            run_bundle(name, cfg, is_system=False)
+    elif arg in SYSTEM_PROFILES:
+        run_bundle(arg, SYSTEM_PROFILES[arg], is_system=True)
+    elif arg in project_mixes:
+        run_bundle(arg, project_mixes[arg], is_system=False)
+    else:
+        available = list(project_mixes.keys()) + list(SYSTEM_PROFILES.keys())
+        print(f"Unknown bundle '{arg}'. Available: {', '.join(available)}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

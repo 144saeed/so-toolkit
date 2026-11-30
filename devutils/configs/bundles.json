@@ -1,0 +1,38 @@
+{
+  "trees": {
+    "full": {
+      "root": ".",
+      "max_depth": 8,
+      "ignore": [".git", ".venv", "__pycache__", "devutils"]
+    }
+  },
+  "repomix": {
+    "all": {
+      "include": ["**/*"],
+      "ignore": ["*.png", "*.jpg"]
+    },
+    "core": {
+      "include": [
+        "pyproject.toml",
+        "bootstrap.sh",
+        "src/so_manager/__init__.py",
+        "src/so_manager/cli.py",
+        "src/so_manager/registry.py",
+        "src/so_manager/ui.py",
+        "src/so_manager/installers/**"
+      ]
+    },
+    "catalog": {
+      "include": ["data/**"]
+    },
+    "devutils": {
+      "include": [
+        "src/so_manager/dev/**",
+        "src/so_manager/templates/devutils/**"
+      ]
+    },
+    "bg": {
+      "include": ["src/so_manager/bg/**"]
+    }
+  }
+}

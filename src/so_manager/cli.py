@@ -1,0 +1,227 @@
+from pathlib import Path
+import shutil
+import subprocess
+from typing import Optional
+import typer
+from rich.console import Console
+from so_manager import get_repo_root
+from so_manager.bg.engine import run_fetch
+from so_manager.bg.manager import install_timer, interactive_bg_menu
+from so_manager.dev.manager import init_or_update_devutils
+from so_manager.installers.apt import install_apt, install_apt_repo
+from so_manager.installers.custom import install_custom
+from so_manager.installers.flatpak import install_flatpak
+from so_manager.installers.github import install_github
+from so_manager.registry import CatalogItem, load_catalog
+from so_manager.ui import fzf_choose_one, fzf_select_items, render_catalog_table
+
+app = typer.Typer(
+    name="so",
+    help="SO Unified Ubuntu System, Package, and AI DevUtils Manager",
+    invoke_without_command=True,
+    no_args_is_help=False,
+)
+dev_app = typer.Typer(help="Manage per-project AI context bundling (devutils)")
+bg_app = typer.Typer(help="Manage dynamic desktop wallpapers and systemd timer")
+
+app.add_typer(dev_app, name="dev")
+app.add_typer(bg_app, name="bg")
+
+console = Console()
+
+
+def _dispatch_install(item: CatalogItem) -> None:
+    try:
+        if item.method == "apt":
+            install_apt(item)
+        elif item.method == "apt_repo":
+            install_apt_repo(item)
+        elif item.method == "flatpak":
+            install_flatpak(item)
+        elif item.method == "github":
+            install_github(item)
+        elif item.method == "custom":
+            install_custom(item)
+    except Exception as exc:
+        console.print(f"[red][✘] Failed to install '{item.key}': {exc}[/red]")
+
+
+@app.callback()
+def main_callback(ctx: typer.Context) -> None:
+    """Launch interactive fzf main menu when 'so' is run without subcommands."""
+    if ctx.invoked_subcommand is not None:
+        return
+
+    while True:
+        choice = fzf_choose_one(
+            [
+                "1) Catalog Status        - View all packages & installation status",
+                "2) Selective Install     - Pick packages/tools to install (fzf)",
+                "3) Default Setup         - Install all default core packages",
+                "4) Full System Update    - Upgrade APT, Flatpak, GitHub & custom tools",
+                "5) Wallpaper Manager     - Configure dynamic backgrounds (soBg)",
+                "6) Init Project DevUtils - Setup AI bundling in current directory",
+                "7) System Cleanup        - Clean trash, cache, and unused packages",
+                "q) Exit",
+            ],
+            prompt="SO Main Menu",
+        )
+        if not choice or choice.startswith("q)"):
+            break
+
+        if choice.startswith("1)"):
+            render_catalog_table(load_catalog())
+            input("Press ENTER to return...")
+        elif choice.startswith("2)"):
+            selected = fzf_select_items(load_catalog(), prompt="Install")
+            for item in selected:
+                _dispatch_install(item)
+            if selected:
+                input("Press ENTER to return...")
+        elif choice.startswith("3)"):
+            for item in load_catalog():
+                if item.default:
+                    _dispatch_install(item)
+            input("Press ENTER to return...")
+        elif choice.startswith("4)"):
+            update_system()
+            input("Press ENTER to return...")
+        elif choice.startswith("5)"):
+            interactive_bg_menu()
+        elif choice.startswith("6)"):
+            init_or_update_devutils(update_only=False)
+            input("Press ENTER to return...")
+        elif choice.startswith("7)"):
+            clean_system()
+            input("Press ENTER to return...")
+
+
+@app.command("list")
+def list_packages(
+    profile: Optional[str] = typer.Option(None, "--profile", "-p", help="Filter by profile (core/science/extra)"),
+) -> None:
+    """Display declarative catalog and current installation status."""
+    items = load_catalog()
+    if profile:
+        items = [i for i in items if i.profile == profile]
+    render_catalog_table(items)
+
+
+@app.command("install")
+def install_packages(
+    keys: Optional[list[str]] = typer.Argument(None, help="Specific catalog keys to install"),
+    default: bool = typer.Option(False, "--default", "-d", help="Install all items marked default=true"),
+    profile: Optional[str] = typer.Option(None, "--profile", "-p", help="Install all items in a profile (e.g., science)"),
+) -> None:
+    """Install packages by key, --default flag, --profile, or interactive fzf selection."""
+    catalog = load_catalog()
+    by_key = {item.key: item for item in catalog}
+
+    if default:
+        targets = [i for i in catalog if i.default]
+    elif profile:
+        targets = [i for i in catalog if i.profile == profile]
+    elif keys:
+        targets = []
+        for k in keys:
+            if k in by_key:
+                targets.append(by_key[k])
+            else:
+                console.print(f"[red][✘] Unknown catalog key: '{k}'[/red]")
+    else:
+        targets = fzf_select_items(catalog, prompt="Select packages to install")
+
+    for item in targets:
+        _dispatch_install(item)
+
+
+@app.command("update")
+def update_system() -> None:
+    """Upgrade installed GitHub/custom binaries, APT, and Flatpak packages."""
+    console.print("[bold blue]=== [1/3] Updating Installed GitHub & Custom Tools ===[/bold blue]")
+    for item in load_catalog():
+        if item.method in {"github", "custom"} and item.is_installed():
+            _dispatch_install(item)
+
+    console.print("\n[bold blue]=== [2/3] Updating Ubuntu APT Packages ===[/bold blue]")
+    subprocess.run(["sudo", "apt", "update"], check=False)
+    subprocess.run(["sudo", "apt", "upgrade", "-y"], check=False)
+    subprocess.run(["sudo", "apt", "autoremove", "-y"], check=False)
+
+    if shutil.which("flatpak"):
+        console.print("\n[bold blue]=== [3/3] Updating Flatpak Applications ===[/bold blue]")
+        subprocess.run(["flatpak", "update", "-y"], check=False)
+        subprocess.run(["flatpak", "uninstall", "--unused", "-y"], check=False)
+
+    console.print("[bold green][✔] Full system upgrade completed![/bold green]")
+
+
+@app.command("clean")
+def clean_system() -> None:
+    """Clean trash, thumbnail cache, APT cache, and unused Flatpak runtimes."""
+    console.print("[blue][*] Cleaning user trash and thumbnail caches...[/blue]")
+    for rel in (".local/share/Trash", ".cache/thumbnails"):
+        target = Path.home() / rel
+        if target.exists():
+            for child in target.iterdir():
+                if child.is_dir():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink(missing_ok=True)
+
+    subprocess.run(["sudo", "apt", "autoremove", "-y"], check=False)
+    subprocess.run(["sudo", "apt", "clean"], check=False)
+    if shutil.which("flatpak"):
+        subprocess.run(["flatpak", "uninstall", "--unused", "-y"], check=False)
+
+    console.print("[green][✔] System cleanup finished.[/green]")
+
+
+# ------------------------------------------------------------------------------
+# Subcommand Group: so dev
+# ------------------------------------------------------------------------------
+@dev_app.command("init")
+def dev_init(path: Optional[Path] = typer.Argument(None, help="Target project directory (defaults to CWD)")) -> None:
+    """Initialize devutils (justfile, trees, repomix bundler) in a project."""
+    init_or_update_devutils(target_dir=path, update_only=False)
+
+
+@dev_app.command("update")
+def dev_update(path: Optional[Path] = typer.Argument(None, help="Target project directory (defaults to CWD)")) -> None:
+    """Update devutils core scripts without overwriting user configs or project.just."""
+    init_or_update_devutils(target_dir=path, update_only=True)
+
+
+@dev_app.command("add-agy")
+def dev_add_agy() -> None:
+    """Add google-antigravity Python SDK to the current project via uv."""
+    if not shutil.which("uv"):
+        console.print("[red][✘] 'uv' not found in PATH.[/red]")
+        raise typer.Exit(1)
+    subprocess.run(["uv", "add", "google-antigravity"], check=True)
+
+
+# ------------------------------------------------------------------------------
+# Subcommand Group: so bg
+# ------------------------------------------------------------------------------
+@bg_app.callback(invoke_without_command=True)
+def bg_callback(ctx: typer.Context) -> None:
+    """Launch interactive wallpaper manager when 'so bg' is called without subcommand."""
+    if ctx.invoked_subcommand is None:
+        interactive_bg_menu()
+
+
+@bg_app.command("fetch")
+def bg_fetch() -> None:
+    """Download and apply a new wallpaper immediately."""
+    run_fetch()
+
+
+@bg_app.command("enable")
+def bg_enable(schedule: str = typer.Option("*-*-* 08,20:00:00", "--schedule", "-s", help="Systemd OnCalendar schedule")) -> None:
+    """Install and enable the systemd user timer for automatic wallpapers."""
+    install_timer(schedule)
+
+
+if __name__ == "__main__":
+    app()

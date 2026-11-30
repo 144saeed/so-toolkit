@@ -1,0 +1,9 @@
+# Editor & DevUtils
+.obsidian/
+.vscode/
+devutils/reports/
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/

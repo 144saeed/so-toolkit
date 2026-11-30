@@ -1,0 +1,255 @@
+# ==============================================================================
+# SO Package Manager - Unified Declarative Catalog
+# Profiles:
+#   - core    : Essential daily tools & dev environment (default = true)
+#   - science : Heavy scientific computing & CFD toolchains (default = false)
+#   - extra   : Optional desktop & creative applications (default = false)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Standard Ubuntu APT Packages
+# ------------------------------------------------------------------------------
+[apt.terminal_modern]
+profile = "core"
+default = true
+category = "Terminal"
+desc = "Modern CLI replacements (bat, eza, fd, ripgrep, fzf, zoxide, btop, etc.)"
+packages = [
+  "bat", "btop", "curl", "duf", "eza", "fd-find", "fzf", "gdu",
+  "git", "git-delta", "hyperfine", "inxi", "just", "lm-sensors", "micro",
+  "ripgrep", "sd", "tealdeer", "wl-clipboard", "zoxide", "zsh"
+]
+
+[apt.dev_base]
+profile = "core"
+default = true
+category = "Development"
+desc = "Essential build tools and Python system headers"
+packages = [
+  "build-essential", "cmake", "pkg-config", "patchelf",
+  "python3-dev", "python3-pip", "python3-venv", "flatpak"
+]
+
+[apt.pdf_docs]
+profile = "core"
+default = true
+category = "Documents"
+desc = "PDF manipulation, OCR, and academic document viewers"
+packages = [
+  "img2pdf", "ocrmypdf", "okular", "pandoc", "pdfarranger",
+  "poppler-utils", "qpdf", "tesseract-ocr-deu", "xournalpp"
+]
+
+[apt.desktop_media]
+profile = "core"
+default = true
+category = "Desktop"
+desc = "GNOME customization, media players, backup, and cloud sync"
+packages = [
+  "gnome-shell-extension-manager", "gnome-tweaks",
+  "mpv", "nvtop", "papirus-icon-theme", "rclone", "timeshift", "vlc"
+]
+
+[apt.fonts]
+profile = "core"
+default = true
+category = "Desktop"
+desc = "Programming ligature fonts and emoji support"
+packages = [
+  "fonts-firacode", "fonts-jetbrains-mono", "fonts-noto-color-emoji", "fonts-roboto"
+]
+
+[apt.science_hpc]
+profile = "science"
+default = false
+category = "Scientific"
+desc = "Fortran, OpenMPI, and FFTW libraries for numerical solvers"
+packages = [
+  "gfortran", "openmpi-bin", "libopenmpi-dev", "libfftw3-dev"
+]
+
+[apt.creative_extra]
+profile = "extra"
+default = false
+category = "Graphics"
+desc = "Image and vector graphics editors"
+packages = [
+  "converseen", "gimp", "inkscape"
+]
+
+# ------------------------------------------------------------------------------
+# 2. External APT Repositories (Auto-adds GPG key & sources.list)
+# ------------------------------------------------------------------------------
+[apt_repo.vscode]
+profile = "core"
+default = true
+category = "Development"
+desc = "Visual Studio Code"
+package = "code"
+binary = "code"
+key_url = "https://packages.microsoft.com/keys/microsoft.asc"
+repo_line = "deb [arch=amd64] https://packages.microsoft.com/repos/code stable main"
+
+[apt_repo.chrome]
+profile = "core"
+default = true
+category = "Internet"
+desc = "Google Chrome Browser"
+package = "google-chrome-stable"
+binary = "google-chrome-stable"
+key_url = "https://dl.google.com/linux/linux_signing_key.pub"
+repo_line = "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main"
+
+[apt_repo.github_desktop]
+profile = "extra"
+default = false
+category = "Development"
+desc = "GitHub Desktop for Linux (Shiftkey fork)"
+package = "github-desktop"
+binary = "github-desktop"
+key_url = "https://apt.packages.shiftkey.dev/gpg.key"
+repo_line = "deb [arch=amd64] https://apt.packages.shiftkey.dev/ubuntu/ any main"
+
+# ------------------------------------------------------------------------------
+# 3. Flatpak Applications (Flathub)
+# ------------------------------------------------------------------------------
+[flatpak.telegram]
+profile = "core"
+default = true
+category = "Communication"
+desc = "Telegram Desktop Client"
+app_id = "org.telegram.desktop"
+
+[flatpak.pinta]
+profile = "extra"
+default = false
+category = "Graphics"
+desc = "Lightweight raster image editor"
+app_id = "com.github.PintaProject.Pinta"
+
+[flatpak.bottles]
+profile = "extra"
+default = false
+category = "Utilities"
+desc = "Run Windows software and games in isolated prefixes"
+app_id = "com.usebottles.bottles"
+
+# ------------------------------------------------------------------------------
+# 4. GitHub Releases (Direct Binary / .deb Installers)
+# ------------------------------------------------------------------------------
+[github.gh]
+profile = "core"
+default = true
+category = "Development"
+desc = "GitHub Official CLI"
+repo = "cli/cli"
+asset_pattern = "linux_amd64\\.tar\\.gz$"
+binary = "gh"
+
+[github.lazygit]
+profile = "core"
+default = true
+category = "Development"
+desc = "Terminal UI for Git"
+repo = "jesseduffield/lazygit"
+asset_pattern = "Linux_x86_64\\.tar\\.gz$"
+binary = "lazygit"
+
+[github.yazi]
+profile = "core"
+default = true
+category = "Terminal"
+desc = "Blazing fast terminal file manager"
+repo = "sxyazi/yazi"
+asset_pattern = "x86_64-unknown-linux-gnu\\.zip$"
+binary = "yazi"
+extra_binaries = ["ya"]
+
+[github.starship]
+profile = "core"
+default = true
+category = "Terminal"
+desc = "Cross-shell minimal prompt"
+repo = "starship/starship"
+asset_pattern = "x86_64-unknown-linux-musl\\.tar\\.gz$"
+binary = "starship"
+
+[github.typst]
+profile = "core"
+default = true
+category = "Documents"
+desc = "Modern markup-based typesetting system"
+repo = "typst/typst"
+asset_pattern = "x86_64-unknown-linux-musl\\.tar\\.xz$"
+binary = "typst"
+
+[github.pdfcpu]
+profile = "core"
+default = true
+category = "Documents"
+desc = "Go-based PDF processor CLI"
+repo = "pdfcpu/pdfcpu"
+asset_pattern = "Linux_x86_64\\.tar\\.gz$"
+binary = "pdfcpu"
+
+[github.obsidian]
+profile = "core"
+default = true
+category = "Documents"
+desc = "Markdown knowledge base and note-taking app"
+repo = "obsidianmd/obsidian-releases"
+asset_pattern = "obsidian_.*_amd64\\.deb$"
+binary = "obsidian"
+install_type = "deb"
+
+# ------------------------------------------------------------------------------
+# 5. Custom Official Installers & Specialized Tools
+# ------------------------------------------------------------------------------
+[custom.uv]
+profile = "core"
+default = true
+category = "Development"
+desc = "Fast Python package and project manager"
+binary = "uv"
+
+[custom.fnm]
+profile = "core"
+default = true
+category = "Development"
+desc = "Fast Node.js version manager (required for repomix)"
+binary = "fnm"
+
+[custom.zotero]
+profile = "core"
+default = true
+category = "Documents"
+desc = "Zotero Standalone reference manager"
+binary = "zotero"
+
+[custom.antigravity_cli]
+profile = "core"
+default = true
+category = "AI"
+desc = "Google Antigravity CLI (agy)"
+binary = "agy"
+
+[custom.antigravity_client]
+profile = "extra"
+default = false
+category = "AI"
+desc = "Google Antigravity Desktop Client (requires local tar.gz & icon)"
+binary = "/opt/antigravity-client/antigravity"
+
+[custom.ab_download_manager]
+profile = "core"
+default = true
+category = "Internet"
+desc = "AB Download Manager desktop client"
+binary = "ABDownloadManager"
+
+[custom.vscode_extensions]
+profile = "core"
+default = true
+category = "Development"
+desc = "Sync VS Code extensions from data/vscode_extensions.txt"
+binary = "code"
