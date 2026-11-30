@@ -1,7 +1,9 @@
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
+
 from rich.console import Console
+
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
 

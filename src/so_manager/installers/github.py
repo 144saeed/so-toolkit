@@ -1,6 +1,5 @@
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -8,7 +7,10 @@ import tarfile
 import tempfile
 import urllib.request
 import zipfile
+from pathlib import Path
+
 from rich.console import Console
+
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
 

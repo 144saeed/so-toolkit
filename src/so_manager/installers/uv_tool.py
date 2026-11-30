@@ -1,6 +1,8 @@
 import shutil
 import subprocess
+
 from rich.console import Console
+
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
 

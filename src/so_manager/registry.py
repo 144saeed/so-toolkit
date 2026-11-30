@@ -1,5 +1,6 @@
-from pathlib import Path
 import tomllib
+from pathlib import Path
+
 from so_manager import get_repo_root
 from so_manager.installers import registered_methods
 from so_manager.installers.base import CatalogItem

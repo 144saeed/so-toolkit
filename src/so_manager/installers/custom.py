@@ -1,11 +1,13 @@
 import json
-from pathlib import Path
 import shutil
 import subprocess
 import tarfile
 import tempfile
 import urllib.request
+from pathlib import Path
+
 from rich.console import Console
+
 from so_manager import get_repo_root
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin

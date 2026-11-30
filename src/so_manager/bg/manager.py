@@ -1,7 +1,9 @@
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
+
 from rich.console import Console
+
 from so_manager.bg.engine import (
     SYSTEMD_DIR,
     WALLPAPER_DIR,

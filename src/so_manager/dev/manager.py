@@ -1,6 +1,8 @@
-from pathlib import Path
 import shutil
+from pathlib import Path
+
 from rich.console import Console
+
 from so_manager import get_repo_root
 
 console = Console()

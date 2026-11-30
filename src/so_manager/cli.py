@@ -1,13 +1,14 @@
-from pathlib import Path
 import shutil
 import subprocess
-from typing import Optional
+from pathlib import Path
+
 import typer
 from rich.console import Console
-from so_manager import get_repo_root
+
 from so_manager.bg.engine import run_fetch
 from so_manager.bg.manager import install_timer, interactive_bg_menu
 from so_manager.dev.manager import init_or_update_devutils
+from so_manager.doctor import run_doctor
 from so_manager.installers import get_installer
 from so_manager.installers.base import CatalogItem
 from so_manager.registry import init_user_config, load_catalog
@@ -95,7 +96,7 @@ def main_callback(ctx: typer.Context) -> None:
 
 @app.command("list")
 def list_packages(
-    profile: Optional[str] = typer.Option(
+    profile: str | None = typer.Option(
         None, "--profile", "-p", help="Filter by profile (core/science/extra)"
     ),
 ) -> None:
@@ -108,13 +109,13 @@ def list_packages(
 
 @app.command("install")
 def install_packages(
-    keys: Optional[list[str]] = typer.Argument(
+    keys: list[str] | None = typer.Argument(
         None, help="Specific catalog keys to install"
     ),
     default: bool = typer.Option(
         False, "--default", "-d", help="Install all items marked default=true"
     ),
-    profile: Optional[str] = typer.Option(
+    profile: str | None = typer.Option(
         None, "--profile", "-p", help="Install all items in a profile (e.g., science)"
     ),
 ) -> None:
@@ -189,12 +190,18 @@ def clean_system() -> None:
     console.print("[green][✔] System cleanup finished.[/green]")
 
 
+@app.command("doctor")
+def doctor_cmd() -> None:
+    """Run system diagnostics and verify dependencies, PATH, and timers."""
+    run_doctor()
+
+
 # ------------------------------------------------------------------------------
 # Subcommand Group: so dev
 # ------------------------------------------------------------------------------
 @dev_app.command("init")
 def dev_init(
-    path: Optional[Path] = typer.Argument(
+    path: Path | None = typer.Argument(
         None, help="Target project directory (defaults to CWD)"
     ),
 ) -> None:
@@ -204,7 +211,7 @@ def dev_init(
 
 @dev_app.command("update")
 def dev_update(
-    path: Optional[Path] = typer.Argument(
+    path: Path | None = typer.Argument(
         None, help="Target project directory (defaults to CWD)"
     ),
 ) -> None:

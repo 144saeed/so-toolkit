@@ -1,6 +1,7 @@
 import importlib
 import pkgutil
 from pathlib import Path
+
 from so_manager.installers.base import InstallerPlugin
 
 _REGISTRY: dict[str, InstallerPlugin] = {}

@@ -1,7 +1,9 @@
 import shutil
 import subprocess
+
 from rich.console import Console
 from rich.table import Table
+
 from so_manager.registry import CatalogItem
 
 console = Console()

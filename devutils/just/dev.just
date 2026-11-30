@@ -3,6 +3,25 @@ clean:
     @rm -f devutils/reports/*.txt devutils/reports/*.xml devutils/reports/*.md
     @echo "Reports cleaned."
 
+# Check Python code quality and imports with ruff (skips non-Python projects)
+lint:
+    @if command -v ruff >/dev/null 2>&1 && { [ -f pyproject.toml ] || ls *.py src/*.py >/dev/null 2>&1; }; then \
+        ruff check .; \
+    else \
+        echo "[SKIP] No Python files detected or ruff not installed."; \
+    fi
+
+# Auto-fix Python lint issues and format code with ruff
+fix:
+    @if command -v ruff >/dev/null 2>&1 && { [ -f pyproject.toml ] || ls *.py src/*.py >/dev/null 2>&1; }; then \
+        ruff check --fix . && ruff format .; \
+    else \
+        echo "[SKIP] No Python files detected or ruff not installed."; \
+    fi
+
+# Format/fix code first, then rebuild all AI context bundles
+prep: fix mix-all
+
 # Clean and build all project trees and repomix bundles
 mix-all: clean tree-all bundle-all status
 
