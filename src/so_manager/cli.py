@@ -83,9 +83,10 @@ def main_callback(ctx: typer.Context) -> None:
                 "2) Selective Install     - Pick packages/tools to install (fzf)",
                 "3) Default Setup         - Install all default core packages",
                 "4) Full System Update    - Upgrade APT, Flatpak, GitHub & custom tools",
-                "5) Wallpaper Manager     - Configure dynamic backgrounds (soBg)",
-                "6) Init Project DevUtils - Setup AI bundling in current directory",
-                "7) System Cleanup        - Clean trash, cache, and unused packages",
+                "5) Update & Clean (All)  - Run full upgrade followed by system cleanup",
+                "6) Wallpaper Manager     - Configure dynamic backgrounds (soBg)",
+                "7) Init Project DevUtils - Setup AI bundling in current directory",
+                "8) System Cleanup        - Clean trash, cache, and unused packages",
                 "q) Exit",
             ],
             prompt="SO Main Menu",
@@ -111,11 +112,14 @@ def main_callback(ctx: typer.Context) -> None:
             update_system()
             input("Press ENTER to return...")
         elif choice.startswith("5)"):
-            interactive_bg_menu()
+            all_system()
+            input("Press ENTER to return...")
         elif choice.startswith("6)"):
+            interactive_bg_menu()
+        elif choice.startswith("7)"):
             init_or_update_devutils(update_only=False)
             input("Press ENTER to return...")
-        elif choice.startswith("7)"):
+        elif choice.startswith("8)"):
             clean_system()
             input("Press ENTER to return...")
 
@@ -175,26 +179,26 @@ def install_packages(
 
 @app.command("update", rich_help_panel="Package & System Management")
 def update_system() -> None:
-    """Upgrade installed GitHub/custom/git binaries, APT, and Flatpak packages."""
-    console.print(
-        "[bold blue]=== [1/3] Updating Installed External & Custom Tools ===[/bold blue]"
-    )
-    for item in load_catalog():
-        installer = get_installer(item.method)
-        if installer and installer.supports_upgrade and item.is_installed():
-            _dispatch_install(item)
-
-    console.print("\n[bold blue]=== [2/3] Updating Ubuntu APT Packages ===[/bold blue]")
+    """Upgrade APT (first, for single sudo prompt), Flatpak, and external tools."""
+    console.print("[bold blue]=== [1/3] Updating Ubuntu APT Packages ===[/bold blue]")
     subprocess.run(["sudo", "apt", "update"], check=False)
     subprocess.run(["sudo", "apt", "upgrade", "-y"], check=False)
     subprocess.run(["sudo", "apt", "autoremove", "-y"], check=False)
 
     if shutil.which("flatpak"):
         console.print(
-            "\n[bold blue]=== [3/3] Updating Flatpak Applications ===[/bold blue]"
+            "\n[bold blue]=== [2/3] Updating Flatpak Applications ===[/bold blue]"
         )
         subprocess.run(["flatpak", "update", "-y"], check=False)
         subprocess.run(["flatpak", "uninstall", "--unused", "-y"], check=False)
+
+    console.print(
+        "\n[bold blue]=== [3/3] Updating Installed External & Custom Tools ===[/bold blue]"
+    )
+    for item in load_catalog():
+        installer = get_installer(item.method)
+        if installer and installer.supports_upgrade and item.is_installed():
+            _dispatch_install(item)
 
     console.print("[bold green][✔] Full system upgrade completed![/bold green]")
 
@@ -220,10 +224,72 @@ def clean_system() -> None:
     console.print("[green][✔] System cleanup finished.[/green]")
 
 
+@app.command("all", rich_help_panel="Package & System Management")
+def all_system() -> None:
+    """Run full system update followed by system cleanup."""
+    update_system()
+    console.print()
+    clean_system()
+
+
 @app.command("doctor", rich_help_panel="Diagnostics & Configuration")
 def doctor_cmd() -> None:
     """Run system diagnostics and verify dependencies, PATH, and timers."""
     run_doctor()
+
+
+@app.command("self-uninstall", rich_help_panel="Diagnostics & Configuration")
+def self_uninstall(
+    yes: Annotated[
+        bool,
+        typer.Option("--yes", "-y", help="Skip confirmation prompt"),
+    ] = False,
+) -> None:
+    """Remove so-toolkit CLI, systemd timer, and ~/.zshrc block (keeps installed apps)."""
+    if not yes:
+        confirm = typer.confirm(
+            "Remove so-toolkit CLI, sobg timer, and ~/.zshrc integration? (Installed packages will remain)"
+        )
+        if not confirm:
+            console.print("[yellow]Aborted.[/yellow]")
+            return
+
+    # 1. Disable & remove systemd user timer/service
+    if shutil.which("systemctl"):
+        subprocess.run(
+            ["systemctl", "--user", "disable", "--now", "sobg.timer"],
+            check=False,
+            capture_output=True,
+        )
+        systemd_dir = Path.home() / ".config" / "systemd" / "user"
+        for unit in ("sobg.timer", "sobg.service"):
+            (systemd_dir / unit).unlink(missing_ok=True)
+        subprocess.run(
+            ["systemctl", "--user", "daemon-reload"],
+            check=False,
+            capture_output=True,
+        )
+
+    # 2. Clean ~/.zshrc integration block
+    zshrc = Path.home() / ".zshrc"
+    if zshrc.exists():
+        import re
+
+        text = zshrc.read_text(encoding="utf-8")
+        pattern = re.compile(
+            r"\n?# >>> SO PACKAGES INITIALIZATION >>>.*?# <<< SO PACKAGES INITIALIZATION <<<\n?",
+            re.DOTALL,
+        )
+        cleaned = pattern.sub("\n", text).strip() + "\n"
+        zshrc.write_text(cleaned, encoding="utf-8")
+
+    # 3. Uninstall CLI via uv tool
+    if shutil.which("uv"):
+        subprocess.run(["uv", "tool", "uninstall", "so-toolkit"], check=False)
+
+    console.print(
+        "[green][✔] so-toolkit removed cleanly. Run 'source ~/.zshrc' to reload your shell.[/green]"
+    )
 
 
 # ------------------------------------------------------------------------------
