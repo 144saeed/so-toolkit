@@ -60,15 +60,13 @@ class GitRepoInstaller(InstallerPlugin):
             )
 
         elif mode == "symlink":
-            BIN_DIR.mkdir(parents=True, exist_ok=True)
+            from so_manager.utils import safe_symlink
+
             rel_target = item.raw["bin_target"]
             binary_name = item.raw.get("binary", Path(rel_target).name)
             src_bin = (repo_dir / rel_target).resolve()
             src_bin.chmod(0o755)
-            dest_link = BIN_DIR / binary_name
-            if dest_link.exists() or dest_link.is_symlink():
-                dest_link.unlink()
-            dest_link.symlink_to(src_bin)
+            safe_symlink(src_bin, BIN_DIR / binary_name)
 
         elif mode == "shell_source":
             SHELL_PLUGIN_DIR.mkdir(parents=True, exist_ok=True)

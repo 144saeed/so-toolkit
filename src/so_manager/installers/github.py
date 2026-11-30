@@ -23,12 +23,9 @@ class GitHubReleaseInstaller(InstallerPlugin):
     supports_upgrade = True
 
     def is_installed(self, item: CatalogItem) -> bool:
-        binary = item.raw.get("binary", "")
-        if not binary:
-            return False
-        if binary.startswith("/"):
-            return Path(binary).exists()
-        return bool(shutil.which(binary))
+        from so_manager.utils import is_binary_installed
+
+        return is_binary_installed(item.raw.get("binary", ""))
 
     def install(self, item: CatalogItem) -> None:
         _install_github_release(item)

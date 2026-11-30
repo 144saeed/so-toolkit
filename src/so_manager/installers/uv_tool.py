@@ -14,8 +14,9 @@ class UvToolInstaller(InstallerPlugin):
     supports_upgrade = True
 
     def is_installed(self, item: CatalogItem) -> bool:
-        binary = item.raw.get("binary", item.key)
-        return bool(shutil.which(binary))
+        from so_manager.utils import is_binary_installed
+
+        return is_binary_installed(item.raw.get("binary", item.key))
 
     def install(self, item: CatalogItem) -> None:
         if not shutil.which("uv"):

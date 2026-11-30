@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "so-manager"
+name = "so-toolkit"
 version = "1.0.0"
 description = "Personal Ubuntu System, Package, and AI DevUtils Orchestrator"
 requires-python = ">=3.12"

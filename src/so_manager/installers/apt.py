@@ -1,4 +1,3 @@
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -44,8 +43,9 @@ class AptRepoInstaller(InstallerPlugin):
     method = "apt_repo"
 
     def is_installed(self, item: CatalogItem) -> bool:
-        binary = item.raw.get("binary", "")
-        return bool(shutil.which(binary))
+        from so_manager.utils import is_binary_installed
+
+        return is_binary_installed(item.raw.get("binary", ""))
 
     def install(self, item: CatalogItem) -> None:
         pkg = item.raw["package"]
