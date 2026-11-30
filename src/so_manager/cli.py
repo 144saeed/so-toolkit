@@ -8,11 +8,9 @@ from so_manager import get_repo_root
 from so_manager.bg.engine import run_fetch
 from so_manager.bg.manager import install_timer, interactive_bg_menu
 from so_manager.dev.manager import init_or_update_devutils
-from so_manager.installers.apt import install_apt, install_apt_repo
-from so_manager.installers.custom import install_custom
-from so_manager.installers.flatpak import install_flatpak
-from so_manager.installers.github import install_github
-from so_manager.registry import CatalogItem, load_catalog
+from so_manager.installers import get_installer
+from so_manager.installers.base import CatalogItem
+from so_manager.registry import init_user_config, load_catalog
 from so_manager.ui import fzf_choose_one, fzf_select_items, render_catalog_table
 
 app = typer.Typer(
@@ -23,25 +21,24 @@ app = typer.Typer(
 )
 dev_app = typer.Typer(help="Manage per-project AI context bundling (devutils)")
 bg_app = typer.Typer(help="Manage dynamic desktop wallpapers and systemd timer")
+config_app = typer.Typer(help="Manage personal XDG configuration (~/.config/so)")
 
 app.add_typer(dev_app, name="dev")
 app.add_typer(bg_app, name="bg")
+app.add_typer(config_app, name="config")
 
 console = Console()
 
 
 def _dispatch_install(item: CatalogItem) -> None:
+    installer = get_installer(item.method)
+    if not installer:
+        console.print(
+            f"[red][✘] No installer plugin registered for method '{item.method}'.[/red]"
+        )
+        return
     try:
-        if item.method == "apt":
-            install_apt(item)
-        elif item.method == "apt_repo":
-            install_apt_repo(item)
-        elif item.method == "flatpak":
-            install_flatpak(item)
-        elif item.method == "github":
-            install_github(item)
-        elif item.method == "custom":
-            install_custom(item)
+        installer.install(item)
     except Exception as exc:
         console.print(f"[red][✘] Failed to install '{item.key}': {exc}[/red]")
 
@@ -98,7 +95,9 @@ def main_callback(ctx: typer.Context) -> None:
 
 @app.command("list")
 def list_packages(
-    profile: Optional[str] = typer.Option(None, "--profile", "-p", help="Filter by profile (core/science/extra)"),
+    profile: Optional[str] = typer.Option(
+        None, "--profile", "-p", help="Filter by profile (core/science/extra)"
+    ),
 ) -> None:
     """Display declarative catalog and current installation status."""
     items = load_catalog()
@@ -109,9 +108,15 @@ def list_packages(
 
 @app.command("install")
 def install_packages(
-    keys: Optional[list[str]] = typer.Argument(None, help="Specific catalog keys to install"),
-    default: bool = typer.Option(False, "--default", "-d", help="Install all items marked default=true"),
-    profile: Optional[str] = typer.Option(None, "--profile", "-p", help="Install all items in a profile (e.g., science)"),
+    keys: Optional[list[str]] = typer.Argument(
+        None, help="Specific catalog keys to install"
+    ),
+    default: bool = typer.Option(
+        False, "--default", "-d", help="Install all items marked default=true"
+    ),
+    profile: Optional[str] = typer.Option(
+        None, "--profile", "-p", help="Install all items in a profile (e.g., science)"
+    ),
 ) -> None:
     """Install packages by key, --default flag, --profile, or interactive fzf selection."""
     catalog = load_catalog()
@@ -137,10 +142,15 @@ def install_packages(
 
 @app.command("update")
 def update_system() -> None:
-    """Upgrade installed GitHub/custom binaries, APT, and Flatpak packages."""
-    console.print("[bold blue]=== [1/3] Updating Installed GitHub & Custom Tools ===[/bold blue]")
+    """Upgrade installed GitHub/custom/git binaries, APT, and Flatpak packages."""
+    console.print(
+        "[bold blue]=== [1/3] Updating Installed External & Custom Tools ===[/bold blue]"
+    )
     for item in load_catalog():
-        if item.method in {"github", "custom"} and item.is_installed():
+        if (
+            item.method in {"github", "custom", "git_repo", "uv_tool"}
+            and item.is_installed()
+        ):
             _dispatch_install(item)
 
     console.print("\n[bold blue]=== [2/3] Updating Ubuntu APT Packages ===[/bold blue]")
@@ -149,7 +159,9 @@ def update_system() -> None:
     subprocess.run(["sudo", "apt", "autoremove", "-y"], check=False)
 
     if shutil.which("flatpak"):
-        console.print("\n[bold blue]=== [3/3] Updating Flatpak Applications ===[/bold blue]")
+        console.print(
+            "\n[bold blue]=== [3/3] Updating Flatpak Applications ===[/bold blue]"
+        )
         subprocess.run(["flatpak", "update", "-y"], check=False)
         subprocess.run(["flatpak", "uninstall", "--unused", "-y"], check=False)
 
@@ -181,13 +193,21 @@ def clean_system() -> None:
 # Subcommand Group: so dev
 # ------------------------------------------------------------------------------
 @dev_app.command("init")
-def dev_init(path: Optional[Path] = typer.Argument(None, help="Target project directory (defaults to CWD)")) -> None:
+def dev_init(
+    path: Optional[Path] = typer.Argument(
+        None, help="Target project directory (defaults to CWD)"
+    ),
+) -> None:
     """Initialize devutils (justfile, trees, repomix bundler) in a project."""
     init_or_update_devutils(target_dir=path, update_only=False)
 
 
 @dev_app.command("update")
-def dev_update(path: Optional[Path] = typer.Argument(None, help="Target project directory (defaults to CWD)")) -> None:
+def dev_update(
+    path: Optional[Path] = typer.Argument(
+        None, help="Target project directory (defaults to CWD)"
+    ),
+) -> None:
     """Update devutils core scripts without overwriting user configs or project.just."""
     init_or_update_devutils(target_dir=path, update_only=True)
 
@@ -218,9 +238,23 @@ def bg_fetch() -> None:
 
 
 @bg_app.command("enable")
-def bg_enable(schedule: str = typer.Option("*-*-* 08,20:00:00", "--schedule", "-s", help="Systemd OnCalendar schedule")) -> None:
+def bg_enable(
+    schedule: str = typer.Option(
+        "*-*-* 08,20:00:00", "--schedule", "-s", help="Systemd OnCalendar schedule"
+    ),
+) -> None:
     """Install and enable the systemd user timer for automatic wallpapers."""
     install_timer(schedule)
+
+
+# ------------------------------------------------------------------------------
+# Subcommand Group: so config
+# ------------------------------------------------------------------------------
+@config_app.command("init")
+def config_init() -> None:
+    """Initialize user override catalog at ~/.config/so/catalog.toml."""
+    path = init_user_config()
+    console.print(f"[green][✔] User config ready at {path}[/green]")
 
 
 if __name__ == "__main__":

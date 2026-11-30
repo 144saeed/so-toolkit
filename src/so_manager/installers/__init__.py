@@ -1,0 +1,34 @@
+import importlib
+import pkgutil
+from pathlib import Path
+from so_manager.installers.base import InstallerPlugin
+
+_REGISTRY: dict[str, InstallerPlugin] = {}
+_DISCOVERED = False
+
+
+def register_installer(plugin: InstallerPlugin) -> None:
+    if plugin.method:
+        _REGISTRY[plugin.method] = plugin
+
+
+def _discover_plugins() -> None:
+    global _DISCOVERED
+    if _DISCOVERED:
+        return
+    pkg_dir = Path(__file__).resolve().parent
+    for module_info in pkgutil.iter_modules([str(pkg_dir)]):
+        if module_info.name in {"__init__", "base"}:
+            continue
+        importlib.import_module(f"so_manager.installers.{module_info.name}")
+    _DISCOVERED = True
+
+
+def get_installer(method: str) -> InstallerPlugin | None:
+    _discover_plugins()
+    return _REGISTRY.get(method)
+
+
+def registered_methods() -> list[str]:
+    _discover_plugins()
+    return list(_REGISTRY.keys())

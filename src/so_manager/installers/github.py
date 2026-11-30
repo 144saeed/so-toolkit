@@ -9,13 +9,29 @@ import tempfile
 import urllib.request
 import zipfile
 from rich.console import Console
-from so_manager.registry import CatalogItem
+from so_manager.installers import register_installer
+from so_manager.installers.base import CatalogItem, InstallerPlugin
 
 console = Console()
 BIN_DIR = Path.home() / ".local" / "bin"
 
 
-def install_github(item: CatalogItem) -> None:
+class GitHubReleaseInstaller(InstallerPlugin):
+    method = "github"
+
+    def is_installed(self, item: CatalogItem) -> bool:
+        binary = item.raw.get("binary", "")
+        if not binary:
+            return False
+        if binary.startswith("/"):
+            return Path(binary).exists()
+        return bool(shutil.which(binary))
+
+    def install(self, item: CatalogItem) -> None:
+        _install_github_release(item)
+
+
+def _install_github_release(item: CatalogItem) -> None:
     repo = item.raw["repo"]
     pattern = re.compile(item.raw["asset_pattern"], re.IGNORECASE)
     binary_name = item.raw["binary"]
@@ -45,7 +61,9 @@ def install_github(item: CatalogItem) -> None:
             break
 
     if not asset_url:
-        console.print(f"[red][✘] No asset matching '{item.raw['asset_pattern']}' found in {repo} ({tag}).[/red]")
+        console.print(
+            f"[red][✘] No asset matching '{item.raw['asset_pattern']}' found in {repo} ({tag}).[/red]"
+        )
         return
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -55,7 +73,9 @@ def install_github(item: CatalogItem) -> None:
         urllib.request.urlretrieve(asset_url, download_path)
 
         if install_type == "deb" or asset_name.endswith(".deb"):
-            subprocess.run(["sudo", "apt", "install", "-y", str(download_path)], check=True)
+            subprocess.run(
+                ["sudo", "apt", "install", "-y", str(download_path)], check=True
+            )
             console.print(f"[green][✔] {item.key} ({tag}) installed via .deb.[/green]")
             return
 
@@ -74,7 +94,11 @@ def install_github(item: CatalogItem) -> None:
         targets = [binary_name, *extra_binaries]
         for target_bin in targets:
             found = next(
-                (p for p in extract_dir.rglob("*") if p.is_file() and p.name in {target_bin, f"{target_bin}.bin"}),
+                (
+                    p
+                    for p in extract_dir.rglob("*")
+                    if p.is_file() and p.name in {target_bin, f"{target_bin}.bin"}
+                ),
                 None,
             )
             if found:
@@ -82,6 +106,11 @@ def install_github(item: CatalogItem) -> None:
                 shutil.copy2(found, dest)
                 dest.chmod(0o755)
             else:
-                console.print(f"[yellow][!] Binary '{target_bin}' not found inside archive.[/yellow]")
+                console.print(
+                    f"[yellow][!] Binary '{target_bin}' not found inside archive.[/yellow]"
+                )
 
         console.print(f"[green][✔] {item.key} updated to {tag}.[/green]")
+
+
+register_installer(GitHubReleaseInstaller())

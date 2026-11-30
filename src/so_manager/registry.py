@@ -1,79 +1,59 @@
-from dataclasses import dataclass, field
 from pathlib import Path
-import shutil
-import subprocess
 import tomllib
 from so_manager import get_repo_root
+from so_manager.installers import registered_methods
+from so_manager.installers.base import CatalogItem
+
+USER_CONFIG_DIR = Path.home() / ".config" / "so"
+USER_CATALOG_PATH = USER_CONFIG_DIR / "catalog.toml"
 
 
-@dataclass
-class CatalogItem:
-    key: str
-    method: str  # apt | apt_repo | flatpak | github | custom
-    profile: str
-    default: bool
-    category: str
-    desc: str
-    raw: dict = field(default_factory=dict)
+def _parse_catalog_file(path: Path) -> dict[str, CatalogItem]:
+    if not path.exists():
+        return {}
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    parsed: dict[str, CatalogItem] = {}
+    methods = set(registered_methods()) | {
+        "apt",
+        "apt_repo",
+        "flatpak",
+        "github",
+        "custom",
+        "git_repo",
+        "uv_tool",
+    }
 
-    def is_installed(self) -> bool:
-        if self.method == "apt":
-            pkgs = self.raw.get("packages", [])
-            if not pkgs:
-                return False
-            res = subprocess.run(
-                ["dpkg-query", "-W", "-f=${Status}\n", *pkgs],
-                capture_output=True,
-                text=True,
+    for method in methods:
+        section = data.get(method, {})
+        if not isinstance(section, dict):
+            continue
+        for key, cfg in section.items():
+            parsed[f"{method}.{key}"] = CatalogItem(
+                key=key,
+                method=method,
+                profile=cfg.get("profile", "core"),
+                default=bool(cfg.get("default", False)),
+                category=cfg.get("category", "General"),
+                desc=cfg.get("desc", ""),
+                raw=cfg,
             )
-            installed_lines = [
-                line for line in res.stdout.splitlines() if "install ok installed" in line
-            ]
-            return len(installed_lines) == len(pkgs)
-
-        if self.method == "apt_repo":
-            binary = self.raw.get("binary", "")
-            return bool(shutil.which(binary))
-
-        if self.method == "flatpak":
-            if not shutil.which("flatpak"):
-                return False
-            app_id = self.raw.get("app_id", "")
-            res = subprocess.run(
-                ["flatpak", "info", app_id],
-                capture_output=True,
-                text=True,
-            )
-            return res.returncode == 0
-
-        if self.method in {"github", "custom"}:
-            binary = self.raw.get("binary", "")
-            if not binary:
-                return False
-            if binary.startswith("/"):
-                return Path(binary).exists()
-            return bool(shutil.which(binary))
-
-        return False
+    return parsed
 
 
 def load_catalog() -> list[CatalogItem]:
-    catalog_path = get_repo_root() / "data" / "catalog.toml"
-    data = tomllib.loads(catalog_path.read_text(encoding="utf-8"))
-    items: list[CatalogItem] = []
+    base_path = get_repo_root() / "data" / "catalog.toml"
+    merged = _parse_catalog_file(base_path)
+    user_items = _parse_catalog_file(USER_CATALOG_PATH)
+    merged.update(user_items)
+    return list(merged.values())
 
-    for method in ("apt", "apt_repo", "flatpak", "github", "custom"):
-        section = data.get(method, {})
-        for key, cfg in section.items():
-            items.append(
-                CatalogItem(
-                    key=key,
-                    method=method,
-                    profile=cfg.get("profile", "core"),
-                    default=bool(cfg.get("default", False)),
-                    category=cfg.get("category", "General"),
-                    desc=cfg.get("desc", ""),
-                    raw=cfg,
-                )
-            )
-    return items
+
+def init_user_config() -> Path:
+    USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    if not USER_CATALOG_PATH.exists():
+        USER_CATALOG_PATH.write_text(
+            "# Personal user overrides and custom packages for so-toolkit\n"
+            "# Any entry here merges with or overrides built-in catalog.toml items.\n\n",
+            encoding="utf-8",
+        )
+    return USER_CATALOG_PATH

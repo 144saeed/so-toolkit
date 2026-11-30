@@ -7,7 +7,8 @@ import tempfile
 import urllib.request
 from rich.console import Console
 from so_manager import get_repo_root
-from so_manager.registry import CatalogItem
+from so_manager.installers import register_installer
+from so_manager.installers.base import CatalogItem, InstallerPlugin
 
 console = Console()
 BIN_DIR = Path.home() / ".local" / "bin"
@@ -22,7 +23,22 @@ def _write_desktop(app_name: str, content: str) -> None:
     subprocess.run(["update-desktop-database", str(APPS_DIR)], capture_output=True)
 
 
-def install_custom(item: CatalogItem) -> None:
+class CustomInstaller(InstallerPlugin):
+    method = "custom"
+
+    def is_installed(self, item: CatalogItem) -> bool:
+        binary = item.raw.get("binary", "")
+        if not binary:
+            return False
+        if binary.startswith("/"):
+            return Path(binary).exists()
+        return bool(shutil.which(binary))
+
+    def install(self, item: CatalogItem) -> None:
+        _install_custom(item)
+
+
+def _install_custom(item: CatalogItem) -> None:
     key = item.key
     BIN_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -218,3 +234,6 @@ Categories=Development;IDE;
 """,
         )
         console.print("[green][✔] Antigravity Desktop Client installed.[/green]")
+
+
+register_installer(CustomInstaller())
