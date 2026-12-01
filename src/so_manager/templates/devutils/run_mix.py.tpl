@@ -200,8 +200,33 @@ def build_devutils_bundle(data: dict | None = None, force: bool = False) -> bool
     return True
 
 
+def _select_bundle_fzf(available: list[str]) -> str | None:
+    if not shutil.which("fzf") or not available:
+        return None
+    res = subprocess.run(
+        ["fzf", "--prompt", "Select bundle > ", "--layout=reverse", "--border=rounded"],
+        input="\n".join(available),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    return res.stdout.strip()
+
+
 def main() -> None:
-    arg = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if len(sys.argv) <= 1:
+        data = load_bundles()
+        available = list(data.get("repomix", {}).keys()) + list(SYSTEM_PROFILES.keys())
+        selected = _select_bundle_fzf(available)
+        if not selected:
+            print(f"Usage: just mix <target> (Available: {', '.join(available)})")
+            return
+        arg = selected
+    else:
+        arg = sys.argv[1]
+
     if arg == "--info":
         show_info()
         return

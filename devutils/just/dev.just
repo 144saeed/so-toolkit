@@ -71,8 +71,8 @@ tree target:
 bundle-all:
     @python3 devutils/scripts/run_mix.py all
 
-# Bundle a specific profile (e.g., just mix core | devutils | devconfigs)
-mix target:
+# Bundle a specific profile (or pick interactively with fzf if no target is given)
+mix target="":
     @python3 devutils/scripts/run_mix.py {{target}}
 
 # Enable devutils repomix bundling in mix-all
