@@ -79,5 +79,19 @@ class GitRepoInstaller(InstallerPlugin):
 
         console.print(f"[green][✔] Toolkit '{item.key}' installed ({mode}).[/green]")
 
+    def uninstall(self, item: CatalogItem) -> None:
+        mode = item.raw.get("install_mode", "symlink")
+        repo_dir = self._repo_path(item)
+        if mode == "uv_tool" and shutil.which("uv"):
+            subprocess.run(["uv", "tool", "uninstall", item.key], check=False)
+        elif mode == "symlink":
+            binary_name = item.raw.get("binary", Path(item.raw["bin_target"]).name)
+            (BIN_DIR / binary_name).unlink(missing_ok=True)
+        elif mode == "shell_source":
+            (SHELL_PLUGIN_DIR / f"{item.key}.zsh").unlink(missing_ok=True)
+        if repo_dir.exists():
+            shutil.rmtree(repo_dir)
+        console.print(f"[green][✔] Toolkit '{item.key}' removed.[/green]")
+
 
 register_installer(GitRepoInstaller())

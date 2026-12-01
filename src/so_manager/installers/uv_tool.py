@@ -30,5 +30,13 @@ class UvToolInstaller(InstallerPlugin):
         subprocess.run(["uv", "tool", "install", "--upgrade", pkg], check=True)
         console.print(f"[green][✔] {item.key} installed/updated via uv.[/green]")
 
+    def uninstall(self, item: CatalogItem) -> None:
+        if not shutil.which("uv"):
+            return
+        pkg = item.raw.get("package", item.key)
+        console.print(f"[yellow][*] Uninstalling uv tool '{pkg}'...[/yellow]")
+        subprocess.run(["uv", "tool", "uninstall", pkg], check=True)
+        console.print(f"[green][✔] {item.key} removed.[/green]")
+
 
 register_installer(UvToolInstaller())

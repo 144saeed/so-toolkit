@@ -38,6 +38,14 @@ class AptInstaller(InstallerPlugin):
         subprocess.run(["sudo", "apt", "install", "-y", *pkgs], check=True)
         console.print(f"[green][✔] {item.key} installed.[/green]")
 
+    def uninstall(self, item: CatalogItem) -> None:
+        pkgs = item.raw.get("packages", [])
+        if not pkgs:
+            return
+        console.print(f"[yellow][*] Removing APT group '{item.key}'...[/yellow]")
+        subprocess.run(["sudo", "apt", "remove", "-y", *pkgs], check=True)
+        console.print(f"[green][✔] {item.key} removed.[/green]")
+
 
 class AptRepoInstaller(InstallerPlugin):
     method = "apt_repo"
@@ -79,6 +87,12 @@ class AptRepoInstaller(InstallerPlugin):
         subprocess.run(["sudo", "apt", "update"], check=True)
         subprocess.run(["sudo", "apt", "install", "-y", pkg], check=True)
         console.print(f"[green][✔] {pkg} installed.[/green]")
+
+    def uninstall(self, item: CatalogItem) -> None:
+        pkg = item.raw["package"]
+        console.print(f"[yellow][*] Removing '{pkg}'...[/yellow]")
+        subprocess.run(["sudo", "apt", "remove", "-y", pkg], check=True)
+        console.print(f"[green][✔] {pkg} removed.[/green]")
 
 
 register_installer(AptInstaller())

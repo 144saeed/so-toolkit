@@ -49,6 +49,17 @@ class GitHubReleaseInstaller(InstallerPlugin):
     def install(self, item: CatalogItem) -> None:
         _install_github_release(item)
 
+    def uninstall(self, item: CatalogItem) -> None:
+        if item.raw.get("install_type") == "deb":
+            console.print(
+                f"[yellow][!] '{item.key}' was installed via .deb; remove it with 'sudo apt remove {item.raw['binary']}'.[/yellow]"
+            )
+            return
+        targets = [item.raw["binary"], *item.raw.get("extra_binaries", [])]
+        for target_bin in targets:
+            (BIN_DIR / target_bin).unlink(missing_ok=True)
+        console.print(f"[green][✔] {item.key} binaries removed from {BIN_DIR}.[/green]")
+
 
 def _install_github_release(item: CatalogItem) -> None:
     repo = item.raw["repo"]

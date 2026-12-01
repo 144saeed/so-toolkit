@@ -177,6 +177,29 @@ def install_packages(
         _dispatch_install(item)
 
 
+@app.command("uninstall", rich_help_panel="Package & System Management")
+def uninstall_packages(
+    keys: Annotated[
+        list[str],
+        typer.Argument(help="Catalog keys to uninstall"),
+    ],
+) -> None:
+    """Uninstall packages by catalog key."""
+    by_key = {item.key: item for item in load_catalog()}
+    for k in keys:
+        item = by_key.get(k)
+        if not item:
+            console.print(f"[red][✘] Unknown catalog key: '{k}'[/red]")
+            continue
+        installer = get_installer(item.method)
+        if not installer:
+            continue
+        try:
+            installer.uninstall(item)
+        except (NotImplementedError, subprocess.CalledProcessError, OSError) as exc:
+            console.print(f"[red][✘] Failed to uninstall '{k}': {exc}[/red]")
+
+
 @app.command("update", rich_help_panel="Package & System Management")
 def update_system() -> None:
     """Upgrade APT (first, for single sudo prompt), Flatpak, and external tools."""
@@ -361,6 +384,16 @@ def config_init() -> None:
     """Initialize user override catalog at ~/.config/so/catalog.toml."""
     path = init_user_config()
     console.print(f"[green][✔] User config ready at {path}[/green]")
+
+
+@config_app.command("edit")
+def config_edit() -> None:
+    """Open user override catalog (~/.config/so/catalog.toml) in $EDITOR."""
+    import os
+
+    path = init_user_config()
+    editor = os.environ.get("EDITOR") or shutil.which("micro") or "nano"
+    subprocess.run([editor, str(path)], check=False)
 
 
 if __name__ == "__main__":

@@ -32,3 +32,9 @@ class InstallerPlugin(ABC):
     @abstractmethod
     def install(self, item: CatalogItem) -> None:
         """Install or upgrade the catalog item."""
+
+    def uninstall(self, item: CatalogItem) -> None:
+        """Uninstall the catalog item if supported."""
+        raise NotImplementedError(
+            f"Uninstall is not implemented for method '{self.method}'."
+        )

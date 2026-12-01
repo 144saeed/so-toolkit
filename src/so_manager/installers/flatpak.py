@@ -45,5 +45,13 @@ class FlatpakInstaller(InstallerPlugin):
         subprocess.run(["flatpak", "install", "-y", "flathub", app_id], check=True)
         console.print(f"[green][✔] {item.key} ({app_id}) installed.[/green]")
 
+    def uninstall(self, item: CatalogItem) -> None:
+        if not shutil.which("flatpak"):
+            return
+        app_id = item.raw["app_id"]
+        console.print(f"[yellow][*] Uninstalling Flatpak {app_id}...[/yellow]")
+        subprocess.run(["flatpak", "uninstall", "-y", app_id], check=True)
+        console.print(f"[green][✔] {item.key} ({app_id}) removed.[/green]")
+
 
 register_installer(FlatpakInstaller())
