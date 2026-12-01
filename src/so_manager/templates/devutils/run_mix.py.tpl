@@ -63,7 +63,10 @@ def show_info() -> None:
 
 
 def show_status() -> None:
-    files = sorted(REPORTS_DIR.glob("*.txt"))
+    files = sorted(
+        p for p in REPORTS_DIR.iterdir()
+        if p.is_file() and p.suffix in {".txt", ".md", ".xml"}
+    ) if REPORTS_DIR.exists() else []
     if not files:
         print("Reports directory is empty.")
         return
@@ -122,12 +125,18 @@ def sync_just_modules() -> None:
     print(f"[OK] Synced {len(extra_files)} extra just file(s) into {PROJECT_JUST_PATH}.")
 
 
+def _deep_merge(base: dict, override: dict) -> dict:
+    for key, val in override.items():
+        if isinstance(val, dict) and isinstance(base.get(key), dict):
+            _deep_merge(base[key], val)
+        else:
+            base[key] = val
+    return base
+
+
 def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
     merged = json.loads(json.dumps(BASE_REPOMIX_CONFIG))
-    if "include" in profile_cfg:
-        merged["include"] = profile_cfg["include"]
-    if isinstance(profile_cfg.get("output"), dict):
-        merged["output"].update(profile_cfg["output"])
+    merged["output"]["filePath"] = str(REPORTS_DIR / f"repomix-{name}.txt")
 
     base_patterns = merged["ignore"]["customPatterns"]
     if not is_system:
@@ -138,11 +147,17 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
         ]
         base_patterns = merged["ignore"]["customPatterns"]
 
-    user_ignore = profile_cfg.get("ignore", [])
-    if isinstance(user_ignore, list):
-        base_patterns.extend(user_ignore)
+    override_cfg = dict(profile_cfg)
+    user_ignore = override_cfg.pop("ignore", None)
+    _deep_merge(merged, override_cfg)
 
-    out_file = REPORTS_DIR / f"repomix-{name}.txt"
+    if isinstance(user_ignore, list):
+        merged["ignore"]["customPatterns"].extend(user_ignore)
+    elif isinstance(user_ignore, dict):
+        _deep_merge(merged["ignore"], user_ignore)
+
+    raw_out = Path(merged["output"]["filePath"])
+    out_file = REPORTS_DIR / raw_out if len(raw_out.parts) == 1 else raw_out
     merged["output"]["filePath"] = str(out_file)
 
     repomix_bin = shutil.which("repomix")

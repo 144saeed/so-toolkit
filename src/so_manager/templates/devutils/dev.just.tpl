@@ -19,6 +19,40 @@ fix:
         echo "[SKIP] No Python files detected or ruff not installed."; \
     fi
 
+# Run pytest if tests/ or test_*.py files and pytest are available
+test:
+    @if { [ -d tests ] || find . -maxdepth 4 -not -path '*/.venv/*' -not -path '*/node_modules/*' -name 'test_*.py' -print -quit | grep -q .; }; then \
+        if [ -x .venv/bin/pytest ]; then \
+            .venv/bin/pytest; \
+        elif command -v pytest >/dev/null 2>&1; then \
+            pytest; \
+        else \
+            echo "[SKIP] pytest not installed."; \
+        fi; \
+    else \
+        echo "[SKIP] No tests detected."; \
+    fi
+
+# Scan all .venv directories and save installed packages to devutils/reports/env-status.txt
+env-check:
+    @mkdir -p devutils/reports
+    @python3 -c 'import shutil, subprocess; from pathlib import Path; venvs = sorted(p for p in Path(".").rglob(".venv") if p.is_dir()); out = Path("devutils/reports/env-status.txt"); lines = []; [lines.extend([f"=== {v} ===", subprocess.run([shutil.which("uv"), "pip", "list", "--python", str(v / "bin/python")] if shutil.which("uv") else [str(v / "bin/pip"), "list"], capture_output=True, text=True).stdout.strip(), ""]) for v in venvs if (v / "bin/python").exists()]; out.write_text("\n".join(lines) if lines else "No .venv directories found.\n", encoding="utf-8"); print(f"[OK] Scanned {len(venvs)} .venv(s) -> {out}")'
+
+# Update requirements.txt for isolated .venv environments that already use requirements.txt
+freeze:
+    @found=0; \
+    for req in $(find . -maxdepth 3 -name 'requirements.txt' -not -path '*/.venv/*' -not -path '*/node_modules/*'); do \
+        dir=$(dirname "$req"); \
+        if [ -x "$dir/.venv/bin/pip" ]; then \
+            "$dir/.venv/bin/pip" freeze > "$req"; \
+            echo "[OK] Froze $dir/.venv -> $req"; \
+            found=1; \
+        fi; \
+    done; \
+    if [ "$found" -eq 0 ]; then \
+        echo "[SKIP] No requirements.txt paired with a .venv found."; \
+    fi
+
 # Format/fix code first, then rebuild all AI context bundles
 prep: fix mix-all
 
