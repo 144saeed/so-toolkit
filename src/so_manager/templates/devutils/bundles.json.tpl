@@ -2,7 +2,7 @@
   "trees": {
     "full": {
       "root": ".",
-      "max_depth": 4,
+      "max_depth": 8,
       "ignore": [
         ".git",
         ".obsidian",
@@ -11,6 +11,8 @@
         "__pycache__",
         ".ruff_cache",
         "node_modules",
+        "dist",
+        ".angular",
         "devutils"
       ],
       "collapse_dirs": [

@@ -16,11 +16,21 @@ def _update_gitignore(project_dir: Path) -> None:
     is_python = any(
         (project_dir / marker).exists()
         for marker in ("pyproject.toml", "requirements.txt", "src")
-    ) or bool(list(project_dir.glob("*.py")))
+    ) or any(
+        ".venv" not in p.parts and "node_modules" not in p.parts
+        for p in project_dir.rglob("*.py")
+    )
 
     if is_python:
         patterns.extend(
-            ["# Python", "__pycache__/", "*.py[cod]", ".venv/", ".pytest_cache/"]
+            [
+                "# Python",
+                "__pycache__/",
+                "*.py[cod]",
+                ".venv/",
+                ".pytest_cache/",
+                ".ruff_cache/",
+            ]
         )
 
     added = False
