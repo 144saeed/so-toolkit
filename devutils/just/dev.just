@@ -5,7 +5,7 @@ clean:
 
 # Check Python code quality and imports with ruff (skips non-Python projects)
 lint:
-    @if command -v ruff >/dev/null 2>&1 && { [ -f pyproject.toml ] || ls *.py src/*.py >/dev/null 2>&1; }; then \
+    @if command -v ruff >/dev/null 2>&1 && { [ -f pyproject.toml ] || find . -maxdepth 4 -not -path '*/.venv/*' -not -path '*/node_modules/*' -name '*.py' -print -quit | grep -q .; }; then \
         ruff check .; \
     else \
         echo "[SKIP] No Python files detected or ruff not installed."; \
@@ -13,7 +13,7 @@ lint:
 
 # Auto-fix Python lint issues and format code with ruff
 fix:
-    @if command -v ruff >/dev/null 2>&1 && { [ -f pyproject.toml ] || ls *.py src/*.py >/dev/null 2>&1; }; then \
+    @if command -v ruff >/dev/null 2>&1 && { [ -f pyproject.toml ] || find . -maxdepth 4 -not -path '*/.venv/*' -not -path '*/node_modules/*' -name '*.py' -print -quit | grep -q .; }; then \
         ruff check --fix . && ruff format .; \
     else \
         echo "[SKIP] No Python files detected or ruff not installed."; \

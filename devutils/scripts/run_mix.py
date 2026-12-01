@@ -137,6 +137,8 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
     merged = json.loads(json.dumps(BASE_REPOMIX_CONFIG))
     if "include" in profile_cfg:
         merged["include"] = profile_cfg["include"]
+    if isinstance(profile_cfg.get("output"), dict):
+        merged["output"].update(profile_cfg["output"])
 
     base_patterns = merged["ignore"]["customPatterns"]
     if not is_system:
