@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "so-toolkit"
-version = "1.0.0"
+version = "1.2.0"
 description = "Personal Ubuntu System, Package, and AI DevUtils Orchestrator"
 requires-python = ">=3.12"
 dependencies = [
