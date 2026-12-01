@@ -49,5 +49,5 @@
       ]
     }
   },
-  "bundle_devutils": false
+  "bundle_devutils": true
 }
