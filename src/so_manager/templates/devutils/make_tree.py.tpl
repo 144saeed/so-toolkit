@@ -39,7 +39,8 @@ def build_tree(
         extension = "    " if is_last else "│   "
 
         if entry.is_dir():
-            if entry.name in collapse_dirs:
+            rel_path = entry.as_posix().lstrip("./")
+            if entry.name in collapse_dirs or rel_path in collapse_dirs:
                 try:
                     file_count = sum(1 for _ in entry.rglob("*") if _.is_file())
                 except OSError:
