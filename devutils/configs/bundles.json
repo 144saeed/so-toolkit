@@ -3,13 +3,23 @@
     "full": {
       "root": ".",
       "max_depth": 8,
-      "ignore": [".git", ".venv", "__pycache__", "devutils"]
+      "ignore": [
+        ".git",
+        ".venv",
+        "__pycache__",
+        "devutils"
+      ]
     }
   },
   "repomix": {
     "all": {
-      "include": ["**/*"],
-      "ignore": ["*.png", "*.jpg"]
+      "include": [
+        "**/*"
+      ],
+      "ignore": [
+        "*.png",
+        "*.jpg"
+      ]
     },
     "core": {
       "include": [
@@ -23,16 +33,21 @@
       ]
     },
     "catalog": {
-      "include": ["data/**"]
+      "include": [
+        "data/**"
+      ]
     },
-    "devutils": {
+    "dev-kit": {
       "include": [
         "src/so_manager/dev/**",
         "src/so_manager/templates/devutils/**"
       ]
     },
     "bg": {
-      "include": ["src/so_manager/bg/**"]
+      "include": [
+        "src/so_manager/bg/**"
+      ]
     }
-  }
+  },
+  "bundle_devutils": false
 }

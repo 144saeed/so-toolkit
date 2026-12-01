@@ -143,6 +143,11 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
     base_patterns = merged["ignore"]["customPatterns"]
     if not is_system:
         base_patterns.extend(["devutils/**", "justfile"])
+    elif name == "devutils":
+        merged["ignore"]["customPatterns"] = [
+            pat for pat in base_patterns if pat not in ("devutils/**", "devutils")
+        ]
+        base_patterns = merged["ignore"]["customPatterns"]
 
     user_ignore = profile_cfg.get("ignore", [])
     if isinstance(user_ignore, list):
@@ -172,6 +177,30 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
             )
 
 
+def is_devutils_enabled(data: dict) -> bool:
+    val = data.get("bundle_devutils", False)
+    if isinstance(val, bool):
+        return val
+    if isinstance(val, int):
+        return val != 0
+    if isinstance(val, str):
+        return val.strip().lower() in ("1", "true", "yes", "on")
+    return False
+
+
+def build_devutils_bundle(data: dict | None = None, force: bool = False) -> bool:
+    cfg_data = data if data is not None else load_bundles()
+    if not force and not is_devutils_enabled(cfg_data):
+        return False
+
+    profile_cfg = {
+        "include": ["justfile", "devutils/**"],
+        "ignore": ["devutils/reports/**"],
+    }
+    run_bundle("devutils", profile_cfg, is_system=True)
+    return True
+
+
 def main() -> None:
     arg = sys.argv[1] if len(sys.argv) > 1 else "all"
     if arg == "--info":
@@ -193,7 +222,12 @@ def main() -> None:
     data = load_bundles()
     project_mixes = data.get("repomix", {})
 
+    if arg == "--devutils":
+        force = "--force" in sys.argv[2:]
+        build_devutils_bundle(data=data, force=force)
+        return
     if arg == "all":
+        build_devutils_bundle(data=data, force=False)
         for name, cfg in project_mixes.items():
             run_bundle(name, cfg, is_system=False)
     elif arg in SYSTEM_PROFILES:

@@ -1,4 +1,5 @@
 {
+  "bundle_devutils": false,
   "trees": {
     "full": {
       "root": ".",
