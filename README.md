@@ -19,7 +19,7 @@
 ## Quick Start
 
 ```bash
-git clone [https://github.com/144saeed/so-toolkit.git](https://github.com/144saeed/so-toolkit.git) ~/Projects/so-toolkit
+git clone https://github.com/144saeed/so-toolkit.git ~/Projects/so-toolkit
 cd ~/Projects/so-toolkit
 ./bootstrap.sh
 source ~/.zshrc
@@ -37,11 +37,11 @@ so install --default   # Or install all core default packages
 
 ## Documentation
 
-* [Architecture & Plugin System](https://www.google.com/search?q=docs/architecture.md) — Plugin contracts, Mermaid diagram, and writing custom plugins
-* [Catalog & XDG Overrides](https://www.google.com/search?q=docs/catalog-and-overrides.md) — All 7 installer methods and `~/.config/so/catalog.toml` examples
-* [AI Project DevUtils Workflow](https://www.google.com/search?q=docs/devutils-workflow.md) — `just prep`, `repomix` bundles, and `ruff` integration
-* [CLI Reference](https://www.google.com/search?q=docs/cli-reference.md) — Complete command and flag reference
+- [Architecture & Plugin System](docs/architecture.md) — Plugin contracts, Mermaid diagram, and writing custom plugins
+- [Catalog & XDG Overrides](docs/catalog-and-overrides.md) — All 7 installer methods and `~/.config/so/catalog.toml` examples
+- [AI Project DevUtils Workflow](docs/devutils-workflow.md) — `just prep`, `repomix` bundles, and `ruff` integration
+- [CLI Reference](docs/cli-reference.md) — Complete command and flag reference
 
 ## License
 
-Released under the [MIT License](https://www.google.com/search?q=LICENSE).
+Released under the [MIT License](LICENSE).
