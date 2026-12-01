@@ -16,6 +16,25 @@ from so_manager.installers.base import CatalogItem, InstallerPlugin
 
 console = Console()
 BIN_DIR = Path.home() / ".local" / "bin"
+VERSIONS_FILE = Path.home() / ".local" / "share" / "so" / "versions.json"
+
+
+def _load_versions() -> dict[str, str]:
+    if not VERSIONS_FILE.exists():
+        return {}
+    try:
+        return json.loads(VERSIONS_FILE.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def _save_version(key: str, tag: str) -> None:
+    if not tag or tag == "unknown":
+        return
+    VERSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    versions = _load_versions()
+    versions[key] = tag
+    VERSIONS_FILE.write_text(json.dumps(versions, indent=2) + "\n", encoding="utf-8")
 
 
 class GitHubReleaseInstaller(InstallerPlugin):
@@ -48,7 +67,18 @@ def _install_github_release(item: CatalogItem) -> None:
     with urllib.request.urlopen(req, timeout=15) as resp:
         release = json.loads(resp.read().decode("utf-8"))
 
+    from so_manager.utils import is_binary_installed
+
     tag = release.get("tag_name", "unknown")
+    versions = _load_versions()
+    if (
+        tag != "unknown"
+        and versions.get(item.key) == tag
+        and is_binary_installed(binary_name)
+    ):
+        console.print(f"[dim][SKIP] {item.key} is already at {tag}.[/dim]")
+        return
+
     asset_url = None
     asset_name = ""
     for asset in release.get("assets", []):
@@ -76,6 +106,7 @@ def _install_github_release(item: CatalogItem) -> None:
             subprocess.run(
                 ["sudo", "apt", "install", "-y", str(download_path)], check=True
             )
+            _save_version(item.key, tag)
             console.print(f"[green][✔] {item.key} ({tag}) installed via .deb.[/green]")
             return
 
@@ -110,6 +141,7 @@ def _install_github_release(item: CatalogItem) -> None:
                     f"[yellow][!] Binary '{target_bin}' not found inside archive.[/yellow]"
                 )
 
+        _save_version(item.key, tag)
         console.print(f"[green][✔] {item.key} updated to {tag}.[/green]")
 
 

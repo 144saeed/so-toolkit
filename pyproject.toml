@@ -15,6 +15,11 @@ dependencies = [
 [project.scripts]
 so = "so_manager.cli:app"
 
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/so_manager"]
 
