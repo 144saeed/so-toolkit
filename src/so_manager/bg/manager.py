@@ -16,6 +16,25 @@ from so_manager.ui import fzf_choose_one
 
 console = Console()
 
+_SCHEDULE_LABELS = {
+    "hourly": "1h",
+    "*-*-* 00/2:00:00": "2h",
+    "*-*-* 00/6:00:00": "6h",
+    "*-*-* 08,20:00:00": "12h",
+    "daily": "Daily",
+}
+
+
+def _get_current_schedule() -> str:
+    timer_file = SYSTEMD_DIR / "sobg.timer"
+    if not timer_file.exists():
+        return "not set"
+    for line in timer_file.read_text(encoding="utf-8").splitlines():
+        if line.strip().startswith("OnCalendar="):
+            raw = line.split("=", 1)[1].strip()
+            return _SCHEDULE_LABELS.get(raw, raw)
+    return "unknown"
+
 
 def install_timer(calendar: str = "*-*-* 08,20:00:00") -> None:
     SYSTEMD_DIR.mkdir(parents=True, exist_ok=True)
@@ -80,6 +99,7 @@ def interactive_bg_menu() -> None:
             text=True,
         )
         timer_state = res.stdout.strip() or "inactive"
+        current_sched = _get_current_schedule()
         count = len(list(WALLPAPER_DIR.glob("*.jpg"))) if WALLPAPER_DIR.exists() else 0
 
         options = [
@@ -88,7 +108,7 @@ def interactive_bg_menu() -> None:
             f"3) Change Category [Current: {cfg.get('CATEGORY')}]",
             f"4) Change Retention Limit [Current: {count}/{cfg.get('MAX_RETENTION')}]",
             f"5) Toggle Auto-Timer [Status: {timer_state}]",
-            "6) Set Timer Interval (1h / 2h / 6h / 12h / Daily)",
+            f"6) Set Timer Interval [Current: {current_sched}]",
             "q) Back",
         ]
         choice = fzf_choose_one(options, prompt="Wallpaper Manager")
