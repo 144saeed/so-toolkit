@@ -5,100 +5,43 @@
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**`so-toolkit`** (`so`) is a modular, declarative command-line orchestrator for Ubuntu systems and AI-assisted software development workflows. It unifies fresh-machine provisioning, multi-source package management, external Git toolkit integration, dynamic desktop wallpapers, and per-project AI context bundling into a single fast CLI.
+**`so-toolkit`** (`so`) is a modular, declarative CLI for Ubuntu provisioning, multi-source package orchestration, dynamic desktop wallpapers, and per-project AI context bundling.
 
----
+## Highlights
 
-## Core Architecture
-
-`so-toolkit` follows a **Modular Monolith** design built around auto-discovered installer plugins and XDG configuration layering:
-
-1. **Plugin-Based Package & Toolkit Registry (`so install`, `so list`, `so update`):**
-   * **`apt` & `apt_repo`**: Standard Ubuntu packages and third-party repositories with automatic GPG keyring management.
-   * **`flatpak`**: Flathub desktop applications.
-   * **`github`**: Direct binary and `.deb` releases fetched from GitHub Releases API.
-   * **`uv_tool`**: Isolated global Python CLI tools (such as `ruff`) managed via `uv`.
-   * **`git_repo`**: Clones external GitHub toolkits into `~/.local/share/so/repos/` and integrates them via `uv_tool`, `~/.local/bin` symlinks, or Zsh plugin sourcing.
-   * **`custom`**: Specialized installers (e.g., `uv`, `fnm`, Zotero, VS Code extensions sync).
-2. **XDG User Configuration Layering (`~/.config/so/catalog.toml`):**
-   * Built-in `data/catalog.toml` provides curated `core`, `science`, and `extra` profiles.
-   * Run `so config init` to create `~/.config/so/catalog.toml` for personal overrides and custom repositories without modifying tracked repository files.
-3. **AI-Ready Project DevUtils (`so dev init` / `so dev update`):**
-   * Scaffolds a self-contained `justfile` + `devutils/` workflow in any repository.
-   * Generates clean directory trees (`just tree-all`), packs token-estimated XML context bundles via `repomix` (`just mix <profile>`), copies bundles directly to the Wayland/X11 clipboard (`just clip <target>`), and runs `ruff` formatting/linting prior to bundling (`just prep`).
-4. **Dynamic Wallpaper Engine (`so bg`):**
-   * Resolution-aware wallpaper fetcher supporting Wallhaven and Bing with automatic cache retention and `systemd --user` timers.
-5. **Environment Diagnostics (`so doctor`):**
-   * Verifies CLI dependencies, `PATH` configuration, XDG config state, and background timers with actionable remediation hints.
-
----
+- **Zero-Leak Plugin Architecture:** Auto-discovers built-in installers (`apt`, `apt_repo`, `flatpak`, `github`, `uv_tool`, `git_repo`, `custom`) plus external user plugins in `~/.config/so/plugins/*.py`.
+- **XDG Config Layering:** Override or extend the built-in catalog without touching tracked files via `~/.config/so/catalog.toml`.
+- **Security-First `sudo` Ordering:** `so update` and `so all` execute root `apt` operations upfront in a single prompt before running user-space downloads.
+- **AI-Ready Project DevUtils (`so dev`):** Scaffolds `just` + `ruff` + `repomix` workflows with token estimation and clipboard integration.
+- **Zero-Daemon Wallpaper Engine (`so bg`):** Uses `systemd --user` timers and native GNOME `gsettings` with zero background CPU/RAM overhead.
+- **Clean Exit (`so self-uninstall`):** Removes the CLI, `systemd` timer, and `~/.zshrc` block cleanly while keeping your installed apps intact.
 
 ## Quick Start
 
 ```bash
-git clone https://github.com/144saeed/so-toolkit.git ~/Projects/so-toolkit
+git clone [https://github.com/144saeed/so-toolkit.git](https://github.com/144saeed/so-toolkit.git) ~/Projects/so-toolkit
 cd ~/Projects/so-toolkit
 ./bootstrap.sh
 source ~/.zshrc
+
 ```
 
-Verify your environment and launch the interactive `fzf` dashboard:
+`bootstrap.sh` only installs base prerequisites (`curl`, `git`, `fzf`, `zsh`, `uv`) and links `so`—nothing from the catalog is installed automatically.
 
 ```bash
-so doctor
-so
+so doctor              # Verify environment & dependencies
+so                     # Launch interactive fzf dashboard
+so install --default   # Or install all core default packages
+
 ```
 
----
+## Documentation
 
-## CLI Reference
-
-### System & Package Management
-
-| Command | Description |
-| --- | --- |
-| `so` | Launch interactive `fzf` main menu |
-| `so list [--profile core\|science\|extra]` | Display catalog items and current installation status |
-| `so install` | Interactively select packages via `fzf` |
-| `so install --default` | Install all items marked `default = true` |
-| `so install --profile science` | Install all items belonging to a specific profile |
-| `so install <key1> <key2>` | Install specific catalog entries by key |
-| `so update` | Upgrade installed GitHub/custom/git tools, APT, and Flatpak packages |
-| `so clean` | Clean user trash, thumbnail caches, APT cache, and unused Flatpak runtimes |
-| `so doctor` | Inspect system dependencies, `PATH`, user config, and systemd timers |
-
-### Project AI DevUtils (`so dev`)
-
-| Command | Description |
-| --- | --- |
-| `so dev init [path]` | Initialize `justfile` and `devutils/` scaffolding in a project |
-| `so dev update [path]` | Upgrade core `devutils` scripts without touching `bundles.json` or `project.just` |
-| `just prep` | Run `ruff check --fix` & `ruff format` (if Python), then rebuild all trees and bundles |
-| `just mix <profile>` | Pack a specific Repomix bundle defined in `devutils/configs/bundles.json` |
-| `just clip <target>` | Copy a generated bundle or tree report directly to the system clipboard |
-
-### Personal Overrides (`~/.config/so/catalog.toml`)
-
-Initialize your personal override catalog:
-
-```bash
-so config init
-```
-
-Add custom external GitHub toolkits or override default flags in `~/.config/so/catalog.toml`:
-
-```toml
-[git_repo.my_custom_toolkit]
-profile = "core"
-default = true
-category = "Toolkits"
-desc = "Personal GitHub CLI toolkit"
-url = "https://github.com/username/repo.git"
-install_mode = "uv_tool" # options: uv_tool | symlink | shell_source
-```
-
----
+* [Architecture & Plugin System](https://www.google.com/search?q=docs/architecture.md) — Plugin contracts, Mermaid diagram, and writing custom plugins
+* [Catalog & XDG Overrides](https://www.google.com/search?q=docs/catalog-and-overrides.md) — All 7 installer methods and `~/.config/so/catalog.toml` examples
+* [AI Project DevUtils Workflow](https://www.google.com/search?q=docs/devutils-workflow.md) — `just prep`, `repomix` bundles, and `ruff` integration
+* [CLI Reference](https://www.google.com/search?q=docs/cli-reference.md) — Complete command and flag reference
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT License](https://www.google.com/search?q=LICENSE).
