@@ -37,6 +37,15 @@ def _save_version(key: str, tag: str) -> None:
     VERSIONS_FILE.write_text(json.dumps(versions, indent=2) + "\n", encoding="utf-8")
 
 
+def _remove_version(key: str) -> None:
+    versions = _load_versions()
+    if key in versions:
+        del versions[key]
+        VERSIONS_FILE.write_text(
+            json.dumps(versions, indent=2) + "\n", encoding="utf-8"
+        )
+
+
 class GitHubReleaseInstaller(InstallerPlugin):
     method = "github"
     supports_upgrade = True
@@ -58,6 +67,7 @@ class GitHubReleaseInstaller(InstallerPlugin):
         targets = [item.raw["binary"], *item.raw.get("extra_binaries", [])]
         for target_bin in targets:
             (BIN_DIR / target_bin).unlink(missing_ok=True)
+        _remove_version(item.key)
         console.print(f"[green][✔] {item.key} binaries removed from {BIN_DIR}.[/green]")
 
 

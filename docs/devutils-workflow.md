@@ -19,7 +19,10 @@ so dev update        # Upgrade core scripts without touching user configs
 | `just`               | List all recipes and show configured trees/bundles                         |
 | `just lint`          | Run `ruff check .` (auto-skips non-Python projects)                        |
 | `just fix`           | Run `ruff check --fix . && ruff format .`                                  |
+| `just test`          | Run `pytest` if tests exist (auto-skips otherwise)                         |
+| `just env-check`     | Scan `.venv` directories and save packages to `env-status.txt`             |
+| `just freeze`        | Update `requirements.txt` for paired `.venv` environments                  |
 | `just prep`          | Run `fix`, then rebuild all trees and `repomix` bundles                    |
-| `just mix <name>`    | Pack a specific bundle from `bundles.json` (or `devutils` / `devconfigs`)  |
+| `just mix [name]`    | Pack a specific bundle (or pick interactively via `fzf` if omitted)        |
 | `just clip <target>` | Copy a generated bundle or tree directly to Wayland/X11 clipboard          |
 | `just sync`          | Auto-import extra `*.just` files from `devutils/just/` into `project.just` |

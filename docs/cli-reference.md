@@ -9,6 +9,7 @@
 | `so install [keys...]`                     | Install specific keys or pick interactively via `fzf`                        |
 | `so install --default`                     | Install all items marked `default = true`                                    |
 | `so install --profile <name>`              | Install all items in a profile                                               |
+| `so uninstall <keys...>`                   | Uninstall catalog items by key                                               |
 | `so update`                                | Upgrade APT (first), Flatpak, and all upgradeable external tools             |
 | `so clean`                                 | Clean trash, thumbnails, `apt autoremove/clean`, and unused Flatpak runtimes |
 | `so all`                                   | Run `so update` followed by `so clean`                                       |
@@ -19,6 +20,7 @@
 | :-------------------------- | :------------------------------------------------------------ |
 | `so doctor`                 | Verify CLI dependencies, `PATH`, XDG config, and `sobg.timer` |
 | `so config init`            | Create `~/.config/so/catalog.toml`                            |
+| `so config edit`            | Open `~/.config/so/catalog.toml` in `$EDITOR`                 |
 | `so self-uninstall [--yes]` | Remove `so-toolkit` CLI, `sobg.timer`, and `~/.zshrc` block   |
 
 ## Project & Desktop Modules
