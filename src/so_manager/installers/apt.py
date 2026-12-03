@@ -7,6 +7,7 @@ from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
 
 console = Console()
+_APT_UPDATED = False
 
 
 class AptInstaller(InstallerPlugin):
@@ -31,10 +32,13 @@ class AptInstaller(InstallerPlugin):
         pkgs = item.raw.get("packages", [])
         if not pkgs:
             return
+        global _APT_UPDATED
         console.print(
             f"[blue][*] Installing APT group '{item.key}' ({len(pkgs)} packages)...[/blue]"
         )
-        subprocess.run(["sudo", "apt", "update"], check=True)
+        if not _APT_UPDATED:
+            subprocess.run(["sudo", "apt", "update"], check=True)
+            _APT_UPDATED = True
         subprocess.run(["sudo", "apt", "install", "-y", *pkgs], check=True)
         console.print(f"[green][✔] {item.key} installed.[/green]")
 
@@ -84,7 +88,9 @@ class AptRepoInstaller(InstallerPlugin):
             stdout=subprocess.DEVNULL,
             check=True,
         )
+        global _APT_UPDATED
         subprocess.run(["sudo", "apt", "update"], check=True)
+        _APT_UPDATED = True
         subprocess.run(["sudo", "apt", "install", "-y", pkg], check=True)
         console.print(f"[green][✔] {pkg} installed.[/green]")
 

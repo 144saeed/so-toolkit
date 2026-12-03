@@ -1,8 +1,10 @@
 import json
+import os
 import shutil
 import subprocess
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -12,13 +14,22 @@ from rich.console import Console
 from so_manager import get_repo_root
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
-from so_manager.utils import is_binary_installed, safe_symlink
+from so_manager.installers.github import _load_versions, _save_version
+from so_manager.utils import download_file, is_binary_installed, safe_symlink
 
 console = Console()
 BIN_DIR = Path.home() / ".local" / "bin"
 APPS_DIR = Path.home() / ".local" / "share" / "applications"
 
 _CUSTOM_HANDLERS: dict[str, Callable[[], None]] = {}
+
+
+def _github_request(url: str) -> urllib.request.Request:
+    req = urllib.request.Request(url, headers={"User-Agent": "so-manager"})
+    token = os.environ.get("GITHUB_TOKEN")
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    return req
 
 
 def custom_handler(key: str) -> Callable[[Callable[[], None]], Callable[[], None]]:
@@ -53,6 +64,20 @@ def _install_uv() -> None:
 
 @custom_handler("fnm")
 def _install_fnm() -> None:
+    api_url = "https://api.github.com/repos/Schniz/fnm/releases/latest"
+    req = _github_request(api_url)
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        release = json.loads(resp.read().decode("utf-8"))
+
+    tag = release.get("tag_name", "unknown")
+    if (
+        tag != "unknown"
+        and _load_versions().get("fnm") == tag
+        and is_binary_installed("fnm")
+    ):
+        console.print(f"[dim][SKIP] fnm is already at {tag}.[/dim]")
+        return
+
     subprocess.run(
         [
             "bash",
@@ -61,7 +86,8 @@ def _install_fnm() -> None:
         ],
         check=True,
     )
-    console.print("[green][✔] fnm installed/updated.[/green]")
+    _save_version("fnm", tag)
+    console.print(f"[green][✔] fnm updated to {tag}.[/green]")
 
 
 @custom_handler("antigravity_cli")
@@ -83,9 +109,27 @@ def _install_antigravity_cli() -> None:
 @custom_handler("zotero")
 def _install_zotero() -> None:
     url = "https://www.zotero.org/download/client/dl?platform=linux-x86_64"
-    req = urllib.request.Request(
-        url, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"}
-    )
+    headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64)"}
+    try:
+        head_req = urllib.request.Request(url, headers=headers, method="HEAD")
+        with urllib.request.urlopen(head_req, timeout=15) as head_resp:
+            resolved_url = head_resp.url
+    except urllib.error.HTTPError:
+        get_req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(get_req, timeout=15) as get_resp:
+            resolved_url = get_resp.url
+
+    version_id = Path(resolved_url.split("?")[0]).name
+    install_dir = Path.home() / ".local" / "share" / "zotero"
+    if (
+        version_id
+        and _load_versions().get("zotero") == version_id
+        and is_binary_installed("zotero")
+    ):
+        console.print(f"[dim][SKIP] zotero is already at {version_id}.[/dim]")
+        return
+
+    req = urllib.request.Request(resolved_url, headers=headers)
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp) / "zotero.tar.xz"
         console.print("[blue][*] Downloading Zotero tarball...[/blue]")
@@ -101,26 +145,28 @@ def _install_zotero() -> None:
             tf.extractall(extract_dir)
 
         top_dir = next(extract_dir.iterdir())
-        subprocess.run(["sudo", "rm", "-rf", "/opt/zotero"], check=True)
-        subprocess.run(["sudo", "mv", str(top_dir), "/opt/zotero"], check=True)
-        subprocess.run(["sudo", "chmod", "-R", "a+rX", "/opt/zotero"], check=True)
+        if install_dir.exists():
+            shutil.rmtree(install_dir)
+        install_dir.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(top_dir), str(install_dir))
 
-        safe_symlink(Path("/opt/zotero/zotero"), BIN_DIR / "zotero")
+        safe_symlink(install_dir / "zotero", BIN_DIR / "zotero")
         _write_desktop(
             "zotero",
-            """
+            f"""
 [Desktop Entry]
 Type=Application
 Name=Zotero
 Comment=Zotero Standalone reference manager
-Exec=/opt/zotero/zotero -url %U
-Icon=/opt/zotero/icons/icon128.png
+Exec={install_dir}/zotero -url %U
+Icon={install_dir}/icons/icon128.png
 Terminal=false
 Categories=Office;Database;
 MimeType=x-scheme-handler/zotero;
 """,
         )
-    console.print("[green][✔] Zotero installed to /opt/zotero.[/green]")
+    _save_version("zotero", version_id)
+    console.print(f"[green][✔] Zotero installed to {install_dir}.[/green]")
 
 
 @custom_handler("ab_download_manager")
@@ -128,9 +174,18 @@ def _install_abdm() -> None:
     api_url = (
         "https://api.github.com/repos/amir1376/ab-download-manager/releases/latest"
     )
-    req = urllib.request.Request(api_url, headers={"User-Agent": "so-manager"})
+    req = _github_request(api_url)
     with urllib.request.urlopen(req, timeout=15) as resp:
         release = json.loads(resp.read().decode("utf-8"))
+
+    tag = release.get("tag_name", "unknown")
+    if (
+        tag != "unknown"
+        and _load_versions().get("ab_download_manager") == tag
+        and is_binary_installed("ABDownloadManager")
+    ):
+        console.print(f"[dim][SKIP] ab_download_manager is already at {tag}.[/dim]")
+        return
 
     asset_url = next(
         (
@@ -150,7 +205,7 @@ def _install_abdm() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp) / "abdm.tar.gz"
         console.print("[blue][*] Downloading AB Download Manager...[/blue]")
-        urllib.request.urlretrieve(asset_url, archive)
+        download_file(asset_url, archive, timeout=60)
         if install_dir.exists():
             shutil.rmtree(install_dir)
         install_dir.mkdir(parents=True)
@@ -160,7 +215,8 @@ def _install_abdm() -> None:
     bin_target = next(install_dir.rglob("bin/ABDownloadManager"), None)
     if bin_target:
         safe_symlink(bin_target, BIN_DIR / "ABDownloadManager")
-    console.print("[green][✔] AB Download Manager installed.[/green]")
+    _save_version("ab_download_manager", tag)
+    console.print(f"[green][✔] AB Download Manager updated to {tag}.[/green]")
 
 
 @custom_handler("vscode_extensions")

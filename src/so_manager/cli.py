@@ -200,30 +200,49 @@ def uninstall_packages(
             console.print(f"[red][✘] Failed to uninstall '{k}': {exc}[/red]")
 
 
-@app.command("update", rich_help_panel="Package & System Management")
-def update_system() -> None:
-    """Upgrade APT (first, for single sudo prompt), Flatpak, and external tools."""
+def _run_step(cmd: list[str], label: str) -> None:
+    res = subprocess.run(cmd, check=False)
+    if res.returncode != 0:
+        console.print(
+            f"[yellow][!] '{label}' exited with code {res.returncode}.[/yellow]"
+        )
+
+
+def _run_update(autoremove: bool = True) -> None:
     console.print("[bold blue]=== [1/3] Updating Ubuntu APT Packages ===[/bold blue]")
-    subprocess.run(["sudo", "apt", "update"], check=False)
-    subprocess.run(["sudo", "apt", "upgrade", "-y"], check=False)
-    subprocess.run(["sudo", "apt", "autoremove", "-y"], check=False)
+    _run_step(["sudo", "apt", "update"], "apt update")
+    _run_step(["sudo", "apt", "upgrade", "-y"], "apt upgrade")
+    if autoremove:
+        _run_step(["sudo", "apt", "autoremove", "-y"], "apt autoremove")
 
     if shutil.which("flatpak"):
         console.print(
             "\n[bold blue]=== [2/3] Updating Flatpak Applications ===[/bold blue]"
         )
-        subprocess.run(["flatpak", "update", "-y"], check=False)
-        subprocess.run(["flatpak", "uninstall", "--unused", "-y"], check=False)
+        _run_step(["flatpak", "update", "-y"], "flatpak update")
+        if autoremove:
+            _run_step(["flatpak", "uninstall", "--unused", "-y"], "flatpak uninstall")
 
     console.print(
         "\n[bold blue]=== [3/3] Updating Installed External & Custom Tools ===[/bold blue]"
     )
     for item in load_catalog():
         installer = get_installer(item.method)
-        if installer and installer.supports_upgrade and item.is_installed():
+        if (
+            installer
+            and installer.supports_upgrade
+            and item.raw.get("supports_upgrade", True)
+            and item.is_installed()
+        ):
             _dispatch_install(item)
 
     console.print("[bold green][✔] Full system upgrade completed![/bold green]")
+
+
+@app.command("update", rich_help_panel="Package & System Management")
+def update_system() -> None:
+    """Upgrade APT (first, for single sudo prompt), Flatpak, and external tools."""
+    _run_update(autoremove=True)
 
 
 @app.command("clean", rich_help_panel="Package & System Management")
@@ -250,7 +269,7 @@ def clean_system() -> None:
 @app.command("all", rich_help_panel="Package & System Management")
 def all_system() -> None:
     """Run full system update followed by system cleanup."""
-    update_system()
+    _run_update(autoremove=False)
     console.print()
     clean_system()
 

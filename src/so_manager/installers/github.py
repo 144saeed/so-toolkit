@@ -120,8 +120,10 @@ def _install_github_release(item: CatalogItem) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         download_path = tmp_path / asset_name
+        from so_manager.utils import download_file
+
         console.print(f"[blue][*] Downloading {asset_name} ({tag})...[/blue]")
-        urllib.request.urlretrieve(asset_url, download_path)
+        download_file(asset_url, download_path, timeout=60)
 
         if install_type == "deb" or asset_name.endswith(".deb"):
             subprocess.run(

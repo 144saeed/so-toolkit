@@ -1,3 +1,4 @@
+import os
 import shutil
 from pathlib import Path
 
@@ -16,10 +17,14 @@ def _update_gitignore(project_dir: Path) -> None:
     is_python = any(
         (project_dir / marker).exists()
         for marker in ("pyproject.toml", "requirements.txt", "src")
-    ) or any(
-        ".venv" not in p.parts and "node_modules" not in p.parts
-        for p in project_dir.rglob("*.py")
     )
+    if not is_python:
+        skip_dirs = {".git", ".venv", "node_modules", "__pycache__"}
+        for _, dirs, files in os.walk(project_dir):
+            dirs[:] = [d for d in dirs if d not in skip_dirs]
+            if any(f.endswith(".py") for f in files):
+                is_python = True
+                break
 
     if is_python:
         patterns.extend(

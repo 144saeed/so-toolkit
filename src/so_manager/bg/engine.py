@@ -12,6 +12,8 @@ from pathlib import Path
 
 from rich.console import Console
 
+from so_manager.utils import download_file
+
 console = Console()
 
 WALLPAPER_DIR = Path.home() / ".local" / "share" / "so_wallpapers" / "managed"
@@ -64,7 +66,7 @@ def _fetch_bing(target: Path) -> bool:
         rel_url = data.get("images", [{}])[0].get("url", "")
         if not rel_url:
             return False
-        urllib.request.urlretrieve(f"https://www.bing.com{rel_url}", target)
+        download_file(f"https://www.bing.com{rel_url}", target, timeout=20)
         return target.exists() and target.stat().st_size > 0
     except (urllib.error.URLError, json.JSONDecodeError, OSError, TimeoutError):
         return False

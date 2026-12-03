@@ -189,7 +189,7 @@ default = true
 category = "Documents"
 desc = "Go-based PDF processor CLI"
 repo = "pdfcpu/pdfcpu"
-asset_pattern = "Linux_x86_64\\.tar\\.gz$"
+asset_pattern = "Linux_x86_64\\.tar\\.xz$"
 binary = "pdfcpu"
 
 [github.obsidian]
@@ -239,6 +239,7 @@ default = false
 category = "AI"
 desc = "Google Antigravity Desktop Client (requires local tar.gz & icon)"
 binary = "/opt/antigravity-client/antigravity"
+supports_upgrade = false
 
 [custom.ab_download_manager]
 profile = "core"
