@@ -12,6 +12,7 @@ console = Console()
 class UvToolInstaller(InstallerPlugin):
     method = "uv_tool"
     supports_upgrade = True
+    required = ("package",)
 
     def is_installed(self, item: CatalogItem) -> bool:
         from so_manager.utils import is_binary_installed

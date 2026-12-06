@@ -1,3 +1,4 @@
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -6,16 +7,17 @@ from rich.console import Console
 
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
+from so_manager.utils import BIN_DIR
 
 console = Console()
 REPOS_DIR = Path.home() / ".local" / "share" / "so" / "repos"
-BIN_DIR = Path.home() / ".local" / "bin"
 SHELL_PLUGIN_DIR = Path.home() / ".config" / "so" / "plugins.d"
 
 
 class GitRepoInstaller(InstallerPlugin):
     method = "git_repo"
     supports_upgrade = True
+    required = ("url",)
 
     def _repo_path(self, item: CatalogItem) -> Path:
         return REPOS_DIR / item.key
@@ -48,7 +50,11 @@ class GitRepoInstaller(InstallerPlugin):
                 f"[blue][*] Cloning toolkit '{item.key}' from {url}...[/blue]"
             )
             subprocess.run(
-                ["git", "clone", "--depth", "1", url, str(repo_dir)], check=True
+                ["git", "clone", "--depth", "1", "--", url, str(repo_dir)], check=True
+            )
+            subprocess.run(
+                ["git", "-C", str(repo_dir), "config", "core.fileMode", "false"],
+                check=False,
             )
 
         if mode == "uv_tool":
@@ -73,9 +79,8 @@ class GitRepoInstaller(InstallerPlugin):
             rel_script = item.raw["source_script"]
             src_script = (repo_dir / rel_script).resolve()
             loader = SHELL_PLUGIN_DIR / f"{item.key}.zsh"
-            loader.write_text(
-                f'[ -f "{src_script}" ] && source "{src_script}"\n', encoding="utf-8"
-            )
+            quoted = shlex.quote(str(src_script))
+            loader.write_text(f"[ -f {quoted} ] && source {quoted}\n", encoding="utf-8")
 
         console.print(f"[green][✔] Toolkit '{item.key}' installed ({mode}).[/green]")
 
@@ -83,7 +88,8 @@ class GitRepoInstaller(InstallerPlugin):
         mode = item.raw.get("install_mode", "symlink")
         repo_dir = self._repo_path(item)
         if mode == "uv_tool" and shutil.which("uv"):
-            subprocess.run(["uv", "tool", "uninstall", item.key], check=False)
+            pkg_name = item.raw.get("package", item.key)
+            subprocess.run(["uv", "tool", "uninstall", pkg_name], check=False)
         elif mode == "symlink":
             binary_name = item.raw.get("binary", Path(item.raw["bin_target"]).name)
             (BIN_DIR / binary_name).unlink(missing_ok=True)

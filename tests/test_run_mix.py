@@ -30,3 +30,43 @@ def test_deep_merge_preserves_siblings() -> None:
     assert merged["output"]["filePath"] == "devutils/reports/repomix-all.txt"
     assert merged["ignore"]["useGitignore"] is False
     assert merged["ignore"]["customPatterns"] == ["*.tmp"]
+
+
+def test_dev_init_backs_up_existing_justfile(tmp_path: Path) -> None:
+    from so_manager.dev.manager import init_or_update_devutils
+
+    jf = tmp_path / "justfile"
+    jf.write_text("custom:\n\techo hi\n", encoding="utf-8")
+
+    init_or_update_devutils(target_dir=tmp_path, update_only=False)
+
+    assert (tmp_path / "justfile.pre-so.bak").exists()
+    assert "# managed-by: so dev" in jf.read_text(encoding="utf-8")
+
+
+def test_template_and_repo_devutils_do_not_drift() -> None:
+    root = Path(__file__).resolve().parents[1]
+    tpl = root / "src" / "so_manager" / "templates" / "devutils"
+    assert (tpl / "run_mix.py.tpl").read_text(encoding="utf-8") == (
+        root / "devutils" / "scripts" / "run_mix.py"
+    ).read_text(encoding="utf-8")
+    assert (tpl / "make_tree.py.tpl").read_text(encoding="utf-8") == (
+        root / "devutils" / "scripts" / "make_tree.py"
+    ).read_text(encoding="utf-8")
+
+
+def test_bg_engine_handles_empty_wallhaven(monkeypatch, tmp_path: Path) -> None:
+    import io
+    import json
+
+    from so_manager.bg import engine
+
+    class FakeResp:
+        def __enter__(self):
+            return io.BytesIO(json.dumps({"data": []}).encode("utf-8"))
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **kw: FakeResp())
+    assert engine._fetch_wallhaven(tmp_path / "w.jpg", "nonexistent") is False

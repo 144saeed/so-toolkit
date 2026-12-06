@@ -7,6 +7,7 @@ from rich.console import Console
 from rich.table import Table
 
 from so_manager import get_repo_root
+from so_manager.bg.manager import timer_active
 from so_manager.registry import USER_CATALOG_PATH
 
 console = Console()
@@ -15,13 +16,7 @@ console = Console()
 def _check_timer() -> tuple[bool, str]:
     if not shutil.which("systemctl"):
         return False, "systemctl unavailable"
-    res = subprocess.run(
-        ["systemctl", "--user", "is-active", "sobg.timer"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    active = res.stdout.strip() == "active"
+    active = timer_active()
     return active, "active" if active else "inactive (run: so bg enable)"
 
 
@@ -40,6 +35,7 @@ def run_doctor() -> None:
         ("just", "so install terminal_modern"),
         ("ruff", "so install ruff"),
         ("fnm", "so install fnm"),
+        ("node", "fnm install --lts"),
         ("git", "sudo apt install git"),
     ]
     for tool, fix_hint in cli_tools:
@@ -93,7 +89,40 @@ def run_doctor() -> None:
         )
     )
 
-    # 6. Wallpaper Systemd Timer
+    # 6. Login Shell & APT Health
+    shell_path = os.environ.get("SHELL", "")
+    is_zsh = Path(shell_path).name == "zsh"
+    checks.append(
+        (
+            "Default Shell",
+            is_zsh,
+            shell_path
+            if is_zsh
+            else f"{shell_path or 'unknown'} (aliases.zsh requires zsh)",
+        )
+    )
+
+    if shutil.which("apt-get"):
+        apt_res = subprocess.run(
+            ["apt-get", "update", "-qq"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        apt_err = [
+            line.strip()
+            for line in (apt_res.stderr or "").splitlines()
+            if "NO_PUBKEY" in line or "Conflicting values" in line
+        ]
+        checks.append(
+            (
+                "APT Sources",
+                not apt_err,
+                "Clean" if not apt_err else apt_err[0],
+            )
+        )
+
+    # 7. Wallpaper Systemd Timer
     timer_ok, timer_msg = _check_timer()
     checks.append(("Wallpaper Timer", timer_ok, timer_msg))
 

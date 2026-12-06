@@ -98,7 +98,7 @@ desc = "Google Chrome Browser"
 package = "google-chrome-stable"
 binary = "google-chrome-stable"
 key_url = "https://dl.google.com/linux/linux_signing_key.pub"
-repo_line = "deb [arch=amd64] http://dl.google.com/linux/chrome/deb/ stable main"
+repo_line = "deb [arch=amd64] https://dl.google.com/linux/chrome/deb/ stable main"
 
 [apt_repo.github_desktop]
 profile = "extra"

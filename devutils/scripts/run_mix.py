@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -36,8 +37,8 @@ BASE_REPOMIX_CONFIG = {
 
 SYSTEM_PROFILES = {
     "devutils": {
-        "include": ["justfile", "devutils/just/**", "devutils/scripts/**"],
-        "ignore": [],
+        "include": ["justfile", "devutils/**"],
+        "ignore": ["devutils/reports/**"],
     },
     "devconfigs": {
         "include": ["devutils/configs/**"],
@@ -103,12 +104,14 @@ def copy_to_clipboard(target: str) -> None:
         sys.exit(1)
 
     text = found.read_text(encoding="utf-8")
-    if shutil.which("wl-copy"):
+    if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
         subprocess.run(["wl-copy"], input=text, text=True, check=True)
     elif shutil.which("xclip"):
         subprocess.run(
             ["xclip", "-selection", "clipboard"], input=text, text=True, check=True
         )
+    elif shutil.which("wl-copy"):
+        subprocess.run(["wl-copy"], input=text, text=True, check=True)
     else:
         print("Error: No clipboard tool found (install wl-copy or xclip).")
         sys.exit(1)
@@ -154,14 +157,8 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
     merged = json.loads(json.dumps(BASE_REPOMIX_CONFIG))
     merged["output"]["filePath"] = str(REPORTS_DIR / f"repomix-{name}.txt")
 
-    base_patterns = merged["ignore"]["customPatterns"]
     if not is_system:
-        base_patterns.extend(["devutils/**", "justfile"])
-    elif name == "devutils":
-        merged["ignore"]["customPatterns"] = [
-            pat for pat in base_patterns if pat not in ("devutils/**", "devutils")
-        ]
-        base_patterns = merged["ignore"]["customPatterns"]
+        merged["ignore"]["customPatterns"].extend(["devutils/**", "justfile"])
 
     override_cfg = dict(profile_cfg)
     user_ignore = override_cfg.pop("ignore", None)
@@ -170,14 +167,17 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
     if isinstance(user_ignore, list):
         merged["ignore"]["customPatterns"].extend(user_ignore)
     elif isinstance(user_ignore, dict):
+        user_ignore = dict(user_ignore)
+        extra = user_ignore.pop("customPatterns", [])
         _deep_merge(merged["ignore"], user_ignore)
+        merged["ignore"]["customPatterns"].extend(extra)
 
     raw_out = Path(merged["output"]["filePath"])
     out_file = REPORTS_DIR / raw_out if len(raw_out.parts) == 1 else raw_out
     merged["output"]["filePath"] = str(out_file)
 
     repomix_bin = shutil.which("repomix")
-    cmd_prefix = [repomix_bin] if repomix_bin else ["npx", "--yes", "repomix"]
+    cmd_prefix = [repomix_bin] if repomix_bin else ["npx", "--yes", "repomix@0.2.2"]
 
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".json", delete=True, encoding="utf-8"
@@ -185,7 +185,11 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
         json.dump(merged, tmp, indent=2)
         tmp.flush()
         print(f"[RUN] Bundling '{name}' -> {out_file}")
-        subprocess.run(cmd_prefix + ["-c", tmp.name], check=True)
+        try:
+            subprocess.run(cmd_prefix + ["-c", tmp.name], check=True)
+        except subprocess.CalledProcessError as exc:
+            print(f"[ERROR] repomix failed for '{name}' (exit code {exc.returncode}).")
+            sys.exit(exc.returncode)
 
     if not is_system and NOTES_PATH.exists():
         notes_text = NOTES_PATH.read_text(encoding="utf-8").strip()
@@ -198,14 +202,7 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
 
 
 def is_devutils_enabled(data: dict) -> bool:
-    val = data.get("bundle_devutils", False)
-    if isinstance(val, bool):
-        return val
-    if isinstance(val, int):
-        return val != 0
-    if isinstance(val, str):
-        return val.strip().lower() in ("1", "true", "yes", "on")
-    return False
+    return bool(data.get("bundle_devutils", False))
 
 
 def build_devutils_bundle(data: dict | None = None, force: bool = False) -> bool:
@@ -213,12 +210,41 @@ def build_devutils_bundle(data: dict | None = None, force: bool = False) -> bool
     if not force and not is_devutils_enabled(cfg_data):
         return False
 
-    profile_cfg = {
-        "include": ["justfile", "devutils/**"],
-        "ignore": ["devutils/reports/**"],
-    }
-    run_bundle("devutils", profile_cfg, is_system=True)
+    run_bundle("devutils", SYSTEM_PROFILES["devutils"], is_system=True)
     return True
+
+
+def run_env_check() -> None:
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    venvs = sorted(p for p in Path(".").rglob(".venv") if p.is_dir())
+    out = REPORTS_DIR / "env-status.txt"
+    lines: list[str] = []
+    uv_bin = shutil.which("uv")
+    for v in venvs:
+        py_bin = v / "bin" / "python"
+        if not py_bin.exists():
+            continue
+        cmd = (
+            [uv_bin, "pip", "list", "--python", str(py_bin)]
+            if uv_bin
+            else [str(v / "bin" / "pip"), "list"]
+        )
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        lines.extend([f"=== {v} ===", res.stdout.strip(), ""])
+    out.write_text(
+        "\n".join(lines) if lines else "No .venv directories found.\n",
+        encoding="utf-8",
+    )
+    print(f"[OK] Scanned {len(venvs)} .venv(s) -> {out}")
+
+
+def toggle_devutils(state: str) -> None:
+    enabled = state.lower() == "on"
+    data = load_bundles()
+    data["bundle_devutils"] = enabled
+    BUNDLES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    BUNDLES_PATH.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    print(f"[OK] bundle_devutils -> {enabled}")
 
 
 def _select_bundle_fzf(available: list[str]) -> str | None:
@@ -237,7 +263,8 @@ def _select_bundle_fzf(available: list[str]) -> str | None:
 
 
 def main() -> None:
-    if len(sys.argv) <= 1:
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    if len(sys.argv) <= 1 or not sys.argv[1]:
         data = load_bundles()
         available = list(data.get("repomix", {}).keys()) + list(SYSTEM_PROFILES.keys())
         selected = _select_bundle_fzf(available)
@@ -256,6 +283,15 @@ def main() -> None:
         return
     if arg == "--sync":
         sync_just_modules()
+        return
+    if arg == "--env-check":
+        run_env_check()
+        return
+    if arg == "--toggle-devutils":
+        if len(sys.argv) < 3 or sys.argv[2] not in {"on", "off"}:
+            print("Usage: run_mix.py --toggle-devutils <on|off>")
+            sys.exit(1)
+        toggle_devutils(sys.argv[2])
         return
     if arg == "--clip":
         if len(sys.argv) < 3:

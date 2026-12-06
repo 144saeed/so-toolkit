@@ -1,6 +1,8 @@
+import os
+import re
+import shlex
 import shutil
 import subprocess
-import urllib.error
 from pathlib import Path
 from typing import Annotated
 
@@ -15,6 +17,7 @@ from so_manager.installers import get_installer
 from so_manager.installers.base import CatalogItem
 from so_manager.registry import init_user_config, load_catalog
 from so_manager.ui import fzf_choose_one, fzf_select_items, render_catalog_table
+from so_manager.utils import ZSHRC_END_MARK, ZSHRC_START_MARK
 
 app = typer.Typer(
     name="so",
@@ -52,22 +55,35 @@ app.add_typer(config_app, name="config", rich_help_panel="Diagnostics & Configur
 console = Console()
 
 
-def _dispatch_install(item: CatalogItem) -> None:
+def _dispatch_install(item: CatalogItem) -> bool:
     installer = get_installer(item.method)
     if not installer:
         console.print(
             f"[red][✘] No installer plugin registered for method '{item.method}'.[/red]"
         )
-        return
+        return False
     try:
         installer.install(item)
-    except (
-        subprocess.CalledProcessError,
-        urllib.error.URLError,
-        OSError,
-        KeyError,
-    ) as exc:
+        return True
+    except Exception as exc:  # noqa: BLE001
         console.print(f"[red][✘] Failed to install '{item.key}': {exc}[/red]")
+        return False
+
+
+def _print_dry_run(items: list[CatalogItem], action: str) -> None:
+    console.print(f"[bold cyan]Dry run ({action}):[/bold cyan]")
+    for item in items:
+        status = "installed" if item.is_installed() else "missing"
+        console.print(f"  - {item.key} ({item.method}, {status})")
+
+
+def _print_run_summary(action: str, ok: int, skipped: int, failed: list[str]) -> None:
+    fail_str = f" ({', '.join(failed)})" if failed else ""
+    console.print(
+        f"\n[bold]Summary:[/bold] [green]✔ {ok} {action}[/green] · "
+        f"[dim]⏭ {skipped} skipped[/dim] · "
+        f"[red]✘ {len(failed)} failed{fail_str}[/red]"
+    )
 
 
 @app.callback()
@@ -75,6 +91,10 @@ def main_callback(ctx: typer.Context) -> None:
     """Launch interactive fzf main menu when 'so' is run without subcommands."""
     if ctx.invoked_subcommand is not None:
         return
+
+    if not shutil.which("fzf"):
+        console.print(ctx.get_help())
+        raise typer.Exit(0)
 
     while True:
         choice = fzf_choose_one(
@@ -130,11 +150,24 @@ def list_packages(
         str | None,
         typer.Option("--profile", "-p", help="Filter by profile (core/science/extra)"),
     ] = None,
+    missing: Annotated[
+        bool,
+        typer.Option("--missing", help="Show only missing items"),
+    ] = False,
+    installed: Annotated[
+        bool,
+        typer.Option("--installed", help="Show only installed items"),
+    ] = False,
 ) -> None:
     """Display declarative catalog and current installation status."""
     items = load_catalog()
     if profile:
         items = [i for i in items if i.profile == profile]
+    if missing and not installed:
+        items = [i for i in items if not i.is_installed()]
+    elif installed and not missing:
+        items = [i for i in items if i.is_installed()]
+    items.sort(key=lambda i: (i.profile, i.category, i.key))
     render_catalog_table(items)
 
 
@@ -154,15 +187,30 @@ def install_packages(
             "--profile", "-p", help="Install all items in a profile (e.g., science)"
         ),
     ] = None,
+    dry_run: Annotated[
+        bool,
+        typer.Option("--dry-run", help="Show items to install without executing"),
+    ] = False,
 ) -> None:
     """Install packages by key, --default flag, --profile, or interactive fzf selection."""
+    if (default or profile) and keys:
+        console.print(
+            "[yellow][!] Ignoring positional keys when --default or --profile is set.[/yellow]"
+        )
+
     catalog = load_catalog()
     by_key = {item.key: item for item in catalog}
+    failed: list[str] = []
 
     if default:
         targets = [i for i in catalog if i.default]
     elif profile:
         targets = [i for i in catalog if i.profile == profile]
+        if not targets:
+            console.print(
+                f"[yellow][!] No catalog items found for profile '{profile}'.[/yellow]"
+            )
+            raise typer.Exit(1)
     elif keys:
         targets = []
         for k in keys:
@@ -170,11 +218,25 @@ def install_packages(
                 targets.append(by_key[k])
             else:
                 console.print(f"[red][✘] Unknown catalog key: '{k}'[/red]")
+                failed.append(k)
     else:
         targets = fzf_select_items(catalog, prompt="Select packages to install")
 
+    if dry_run:
+        _print_dry_run(targets, "install")
+        return
+
+    ok = 0
     for item in targets:
-        _dispatch_install(item)
+        if _dispatch_install(item):
+            ok += 1
+        else:
+            failed.append(item.key)
+
+    if targets or failed:
+        _print_run_summary("installed", ok, 0, failed)
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command("uninstall", rich_help_panel="Package & System Management")
@@ -183,21 +245,44 @@ def uninstall_packages(
         list[str],
         typer.Argument(help="Catalog keys to uninstall"),
     ],
+    dry_run: Annotated[
+        bool,
+        typer.Option("--dry-run", help="Show items to uninstall without executing"),
+    ] = False,
 ) -> None:
     """Uninstall packages by catalog key."""
     by_key = {item.key: item for item in load_catalog()}
+    targets: list[CatalogItem] = []
+    failed: list[str] = []
     for k in keys:
         item = by_key.get(k)
         if not item:
             console.print(f"[red][✘] Unknown catalog key: '{k}'[/red]")
-            continue
+            failed.append(k)
+        else:
+            targets.append(item)
+
+    if dry_run:
+        _print_dry_run(targets, "uninstall")
+        return
+
+    ok = 0
+    for item in targets:
         installer = get_installer(item.method)
         if not installer:
+            failed.append(item.key)
             continue
         try:
             installer.uninstall(item)
+            ok += 1
         except (NotImplementedError, subprocess.CalledProcessError, OSError) as exc:
-            console.print(f"[red][✘] Failed to uninstall '{k}': {exc}[/red]")
+            console.print(f"[red][✘] Failed to uninstall '{item.key}': {exc}[/red]")
+            failed.append(item.key)
+
+    if targets or failed:
+        _print_run_summary("uninstalled", ok, 0, failed)
+    if failed:
+        raise typer.Exit(1)
 
 
 def _run_step(cmd: list[str], label: str) -> None:
@@ -208,7 +293,25 @@ def _run_step(cmd: list[str], label: str) -> None:
         )
 
 
-def _run_update(autoremove: bool = True) -> None:
+def _run_update(autoremove: bool = True, dry_run: bool = False) -> None:
+    upgrade_targets: list[CatalogItem] = []
+    skipped = 0
+    for item in load_catalog():
+        installer = get_installer(item.method)
+        if (
+            installer
+            and installer.supports_upgrade
+            and item.raw.get("supports_upgrade", True)
+            and installer.is_managed(item)
+        ):
+            upgrade_targets.append(item)
+        else:
+            skipped += 1
+
+    if dry_run:
+        _print_dry_run(upgrade_targets, "update")
+        return
+
     console.print("[bold blue]=== [1/3] Updating Ubuntu APT Packages ===[/bold blue]")
     _run_step(["sudo", "apt", "update"], "apt update")
     _run_step(["sudo", "apt", "upgrade", "-y"], "apt upgrade")
@@ -226,30 +329,46 @@ def _run_update(autoremove: bool = True) -> None:
     console.print(
         "\n[bold blue]=== [3/3] Updating Installed External & Custom Tools ===[/bold blue]"
     )
-    for item in load_catalog():
-        installer = get_installer(item.method)
-        if (
-            installer
-            and installer.supports_upgrade
-            and item.raw.get("supports_upgrade", True)
-            and item.is_installed()
-        ):
-            _dispatch_install(item)
+    ok = 0
+    failed: list[str] = []
+    for item in upgrade_targets:
+        if _dispatch_install(item):
+            ok += 1
+        else:
+            failed.append(item.key)
 
-    console.print("[bold green][✔] Full system upgrade completed![/bold green]")
+    _print_run_summary("updated", ok, skipped, failed)
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command("update", rich_help_panel="Package & System Management")
-def update_system() -> None:
+def update_system(
+    dry_run: Annotated[
+        bool,
+        typer.Option(
+            "--dry-run", help="Show external tools to update without executing"
+        ),
+    ] = False,
+) -> None:
     """Upgrade APT (first, for single sudo prompt), Flatpak, and external tools."""
-    _run_update(autoremove=True)
+    _run_update(autoremove=True, dry_run=dry_run)
 
 
 @app.command("clean", rich_help_panel="Package & System Management")
-def clean_system() -> None:
+def clean_system(
+    yes: Annotated[
+        bool,
+        typer.Option("--yes", "-y", help="Empty Trash without confirmation"),
+    ] = False,
+) -> None:
     """Clean trash, thumbnail cache, APT cache, and unused Flatpak runtimes."""
-    console.print("[blue][*] Cleaning user trash and thumbnail caches...[/blue]")
-    for rel in (".local/share/Trash", ".cache/thumbnails"):
+    empty_trash = yes or typer.confirm("Permanently empty user Trash?", default=False)
+    console.print("[blue][*] Cleaning user caches...[/blue]")
+    rel_paths = [".cache/thumbnails"]
+    if empty_trash:
+        rel_paths.insert(0, ".local/share/Trash")
+    for rel in rel_paths:
         target = Path.home() / rel
         if target.exists():
             for child in target.iterdir():
@@ -267,11 +386,16 @@ def clean_system() -> None:
 
 
 @app.command("all", rich_help_panel="Package & System Management")
-def all_system() -> None:
+def all_system(
+    yes: Annotated[
+        bool,
+        typer.Option("--yes", "-y", help="Empty Trash without confirmation"),
+    ] = False,
+) -> None:
     """Run full system update followed by system cleanup."""
     _run_update(autoremove=False)
     console.print()
-    clean_system()
+    clean_system(yes=yes)
 
 
 @app.command("doctor", rich_help_panel="Diagnostics & Configuration")
@@ -315,11 +439,9 @@ def self_uninstall(
     # 2. Clean ~/.zshrc integration block
     zshrc = Path.home() / ".zshrc"
     if zshrc.exists():
-        import re
-
         text = zshrc.read_text(encoding="utf-8")
         pattern = re.compile(
-            r"\n?# >>> SO PACKAGES INITIALIZATION >>>.*?# <<< SO PACKAGES INITIALIZATION <<<\n?",
+            rf"\n?{re.escape(ZSHRC_START_MARK)}.*?{re.escape(ZSHRC_END_MARK)}\n?",
             re.DOTALL,
         )
         cleaned = pattern.sub("\n", text).strip() + "\n"
@@ -408,11 +530,9 @@ def config_init() -> None:
 @config_app.command("edit")
 def config_edit() -> None:
     """Open user override catalog (~/.config/so/catalog.toml) in $EDITOR."""
-    import os
-
     path = init_user_config()
     editor = os.environ.get("EDITOR") or shutil.which("micro") or "nano"
-    subprocess.run([editor, str(path)], check=False)
+    subprocess.run([*shlex.split(editor), str(path)], check=False)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev
       - name: Lint with ruff
-        run: uvx ruff check .
+        run: uvx ruff@0.11.2 check .
+      - name: Check formatting with ruff
+        run: uvx ruff@0.11.2 format --check .
       - name: Run pytest
         run: uv run pytest

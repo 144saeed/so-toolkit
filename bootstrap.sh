@@ -41,4 +41,7 @@ export PATH="\$HOME/.local/bin:\$PATH"
 $END_MARK
 EOF
 
+if [[ "$(basename "${SHELL:-}")" != "zsh" ]]; then
+    echo "[!] Note: Your current login shell is '${SHELL:-unknown}'. SO shell aliases in data/aliases.zsh require Zsh."
+fi
 echo "[✔] Bootstrap complete! Run 'source ~/.zshrc' and then 'so --help' or 'so install --default'."

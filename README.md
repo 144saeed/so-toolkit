@@ -5,13 +5,13 @@
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**`so-toolkit`** (`so`) is a modular, declarative CLI for Ubuntu provisioning, multi-source package orchestration, dynamic desktop wallpapers, and per-project AI context bundling.
+**`so-toolkit`** (`so`) is a modular, declarative CLI for Ubuntu (`amd64` / `x86_64`) provisioning, multi-source package orchestration, dynamic desktop wallpapers, and per-project AI context bundling.
 
 ## Highlights
 
 - **Zero-Leak Plugin Architecture:** Auto-discovers built-in installers (`apt`, `apt_repo`, `flatpak`, `github`, `uv_tool`, `git_repo`, `custom`) plus external user plugins in `~/.config/so/plugins/*.py`.
 - **XDG Config Layering:** Override or extend the built-in catalog without touching tracked files via `~/.config/so/catalog.toml`.
-- **Security-First `sudo` Ordering:** `so update` and `so all` execute root `apt` operations upfront in a single prompt before running user-space downloads.
+- **Security-First `sudo` Ordering:** `so update` and `so all` execute root `apt` operations upfront before running user-space downloads (note: `.deb` releases like Obsidian may prompt for `sudo` again if the credential cache expires).
 - **AI-Ready Project DevUtils (`so dev`):** Scaffolds `just` + `ruff` + `repomix` workflows with token estimation and clipboard integration.
 - **Zero-Daemon Wallpaper Engine (`so bg`):** Uses `systemd --user` timers and native GNOME `gsettings` with zero background CPU/RAM overhead.
 - **Clean Exit (`so self-uninstall`):** Removes the CLI, `systemd` timer, and `~/.zshrc` block cleanly while keeping your installed apps intact.

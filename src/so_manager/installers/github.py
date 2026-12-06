@@ -1,59 +1,39 @@
-import json
+import hashlib
 import os
 import re
 import shutil
 import subprocess
-import tarfile
 import tempfile
-import urllib.request
-import zipfile
 from pathlib import Path
 
 from rich.console import Console
 
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
+from so_manager.utils import (
+    BIN_DIR,
+    download_file,
+    extract_archive,
+    github_latest_release,
+    is_binary_installed,
+    load_versions,
+    remove_version,
+    save_version,
+)
 
 console = Console()
-BIN_DIR = Path.home() / ".local" / "bin"
-VERSIONS_FILE = Path.home() / ".local" / "share" / "so" / "versions.json"
-
-
-def _load_versions() -> dict[str, str]:
-    if not VERSIONS_FILE.exists():
-        return {}
-    try:
-        return json.loads(VERSIONS_FILE.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return {}
-
-
-def _save_version(key: str, tag: str) -> None:
-    if not tag or tag == "unknown":
-        return
-    VERSIONS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    versions = _load_versions()
-    versions[key] = tag
-    VERSIONS_FILE.write_text(json.dumps(versions, indent=2) + "\n", encoding="utf-8")
-
-
-def _remove_version(key: str) -> None:
-    versions = _load_versions()
-    if key in versions:
-        del versions[key]
-        VERSIONS_FILE.write_text(
-            json.dumps(versions, indent=2) + "\n", encoding="utf-8"
-        )
 
 
 class GitHubReleaseInstaller(InstallerPlugin):
     method = "github"
     supports_upgrade = True
+    required = ("repo", "asset_pattern", "binary")
 
     def is_installed(self, item: CatalogItem) -> bool:
-        from so_manager.utils import is_binary_installed
-
         return is_binary_installed(item.raw.get("binary", ""))
+
+    def is_managed(self, item: CatalogItem) -> bool:
+        return item.key in load_versions()
 
     def install(self, item: CatalogItem) -> None:
         _install_github_release(item)
@@ -67,7 +47,7 @@ class GitHubReleaseInstaller(InstallerPlugin):
         targets = [item.raw["binary"], *item.raw.get("extra_binaries", [])]
         for target_bin in targets:
             (BIN_DIR / target_bin).unlink(missing_ok=True)
-        _remove_version(item.key)
+        remove_version(item.key)
         console.print(f"[green][✔] {item.key} binaries removed from {BIN_DIR}.[/green]")
 
 
@@ -79,19 +59,10 @@ def _install_github_release(item: CatalogItem) -> None:
     install_type = item.raw.get("install_type", "binary")
 
     console.print(f"[blue][*] Querying GitHub releases for {repo}...[/blue]")
-    api_url = f"https://api.github.com/repos/{repo}/releases/latest"
-    req = urllib.request.Request(api_url, headers={"User-Agent": "so-manager"})
-    token = os.environ.get("GITHUB_TOKEN")
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
-
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        release = json.loads(resp.read().decode("utf-8"))
-
-    from so_manager.utils import is_binary_installed
+    release = github_latest_release(repo)
 
     tag = release.get("tag_name", "unknown")
-    versions = _load_versions()
+    versions = load_versions()
     if (
         tag != "unknown"
         and versions.get(item.key) == tag
@@ -102,6 +73,7 @@ def _install_github_release(item: CatalogItem) -> None:
 
     asset_url = None
     asset_name = ""
+    asset_digest = ""
     for asset in release.get("assets", []):
         name = asset.get("name", "")
         if name.endswith((".sha256", ".asc", ".sig", ".md5")):
@@ -109,6 +81,7 @@ def _install_github_release(item: CatalogItem) -> None:
         if pattern.search(name):
             asset_url = asset.get("browser_download_url")
             asset_name = name
+            asset_digest = asset.get("digest") or ""
             break
 
     if not asset_url:
@@ -120,27 +93,30 @@ def _install_github_release(item: CatalogItem) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         download_path = tmp_path / asset_name
-        from so_manager.utils import download_file
 
         console.print(f"[blue][*] Downloading {asset_name} ({tag})...[/blue]")
         download_file(asset_url, download_path, timeout=60)
+
+        if asset_digest.startswith("sha256:"):
+            expected = asset_digest.split(":", 1)[1].lower()
+            actual = hashlib.sha256(download_path.read_bytes()).hexdigest().lower()
+            if actual != expected:
+                raise RuntimeError(
+                    f"SHA256 mismatch for {asset_name}: expected {expected}, got {actual}"
+                )
 
         if install_type == "deb" or asset_name.endswith(".deb"):
             subprocess.run(
                 ["sudo", "apt", "install", "-y", str(download_path)], check=True
             )
-            _save_version(item.key, tag)
+            save_version(item.key, tag)
             console.print(f"[green][✔] {item.key} ({tag}) installed via .deb.[/green]")
             return
 
         extract_dir = tmp_path / "extracted"
         extract_dir.mkdir()
-        if asset_name.endswith((".tar.gz", ".tgz", ".tar.xz")):
-            with tarfile.open(download_path, "r:*") as tf:
-                tf.extractall(extract_dir)
-        elif asset_name.endswith(".zip"):
-            with zipfile.ZipFile(download_path, "r") as zf:
-                zf.extractall(extract_dir)
+        if asset_name.endswith((".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".zip")):
+            extract_archive(download_path, extract_dir)
         else:
             shutil.copy2(download_path, extract_dir / binary_name)
 
@@ -157,14 +133,16 @@ def _install_github_release(item: CatalogItem) -> None:
             )
             if found:
                 dest = BIN_DIR / target_bin
-                shutil.copy2(found, dest)
-                dest.chmod(0o755)
+                tmp_dest = dest.with_name(f".{dest.name}.so-new")
+                shutil.copy2(found, tmp_dest)
+                tmp_dest.chmod(0o755)
+                os.replace(tmp_dest, dest)
             else:
                 console.print(
                     f"[yellow][!] Binary '{target_bin}' not found inside archive.[/yellow]"
                 )
 
-        _save_version(item.key, tag)
+        save_version(item.key, tag)
         console.print(f"[green][✔] {item.key} updated to {tag}.[/green]")
 
 

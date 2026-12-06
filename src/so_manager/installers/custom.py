@@ -1,8 +1,6 @@
-import json
-import os
+import hashlib
 import shutil
 import subprocess
-import tarfile
 import tempfile
 import urllib.error
 import urllib.request
@@ -14,22 +12,21 @@ from rich.console import Console
 from so_manager import get_repo_root
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
-from so_manager.installers.github import _load_versions, _save_version
-from so_manager.utils import download_file, is_binary_installed, safe_symlink
+from so_manager.utils import (
+    BIN_DIR,
+    download_file,
+    extract_archive,
+    github_latest_release,
+    is_binary_installed,
+    load_versions,
+    safe_symlink,
+    save_version,
+)
 
 console = Console()
-BIN_DIR = Path.home() / ".local" / "bin"
 APPS_DIR = Path.home() / ".local" / "share" / "applications"
 
 _CUSTOM_HANDLERS: dict[str, Callable[[], None]] = {}
-
-
-def _github_request(url: str) -> urllib.request.Request:
-    req = urllib.request.Request(url, headers={"User-Agent": "so-manager"})
-    token = os.environ.get("GITHUB_TOKEN")
-    if token:
-        req.add_header("Authorization", f"Bearer {token}")
-    return req
 
 
 def custom_handler(key: str) -> Callable[[Callable[[], None]], Callable[[], None]]:
@@ -59,20 +56,18 @@ def _install_uv() -> None:
             ["bash", "-c", "curl -fsSL https://astral.sh/uv/install.sh | sh"],
             check=True,
         )
+    save_version("uv", "managed")
     console.print("[green][✔] uv installed/updated.[/green]")
 
 
 @custom_handler("fnm")
 def _install_fnm() -> None:
-    api_url = "https://api.github.com/repos/Schniz/fnm/releases/latest"
-    req = _github_request(api_url)
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        release = json.loads(resp.read().decode("utf-8"))
+    release = github_latest_release("Schniz/fnm")
 
     tag = release.get("tag_name", "unknown")
     if (
         tag != "unknown"
-        and _load_versions().get("fnm") == tag
+        and load_versions().get("fnm") == tag
         and is_binary_installed("fnm")
     ):
         console.print(f"[dim][SKIP] fnm is already at {tag}.[/dim]")
@@ -82,11 +77,11 @@ def _install_fnm() -> None:
         [
             "bash",
             "-c",
-            "curl -fsSL https://fnm.vercel.app/install | bash -s -- --skip-shell",
+            f'curl -fsSL https://fnm.vercel.app/install | bash -s -- --install-dir "{BIN_DIR}" --skip-shell',
         ],
         check=True,
     )
-    _save_version("fnm", tag)
+    save_version("fnm", tag)
     console.print(f"[green][✔] fnm updated to {tag}.[/green]")
 
 
@@ -103,6 +98,7 @@ def _install_antigravity_cli() -> None:
             ],
             check=True,
         )
+    save_version("antigravity_cli", "managed")
     console.print("[green][✔] Antigravity CLI (agy) installed/updated.[/green]")
 
 
@@ -123,7 +119,7 @@ def _install_zotero() -> None:
     install_dir = Path.home() / ".local" / "share" / "zotero"
     if (
         version_id
-        and _load_versions().get("zotero") == version_id
+        and load_versions().get("zotero") == version_id
         and is_binary_installed("zotero")
     ):
         console.print(f"[dim][SKIP] zotero is already at {version_id}.[/dim]")
@@ -140,9 +136,7 @@ def _install_zotero() -> None:
             shutil.copyfileobj(resp, out)
 
         extract_dir = Path(tmp) / "extracted"
-        extract_dir.mkdir()
-        with tarfile.open(archive, "r:*") as tf:
-            tf.extractall(extract_dir)
+        extract_archive(archive, extract_dir)
 
         top_dir = next(extract_dir.iterdir())
         if install_dir.exists():
@@ -165,23 +159,18 @@ Categories=Office;Database;
 MimeType=x-scheme-handler/zotero;
 """,
         )
-    _save_version("zotero", version_id)
+    save_version("zotero", version_id)
     console.print(f"[green][✔] Zotero installed to {install_dir}.[/green]")
 
 
 @custom_handler("ab_download_manager")
 def _install_abdm() -> None:
-    api_url = (
-        "https://api.github.com/repos/amir1376/ab-download-manager/releases/latest"
-    )
-    req = _github_request(api_url)
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        release = json.loads(resp.read().decode("utf-8"))
+    release = github_latest_release("amir1376/ab-download-manager")
 
     tag = release.get("tag_name", "unknown")
     if (
         tag != "unknown"
-        and _load_versions().get("ab_download_manager") == tag
+        and load_versions().get("ab_download_manager") == tag
         and is_binary_installed("ABDownloadManager")
     ):
         console.print(f"[dim][SKIP] ab_download_manager is already at {tag}.[/dim]")
@@ -208,14 +197,12 @@ def _install_abdm() -> None:
         download_file(asset_url, archive, timeout=60)
         if install_dir.exists():
             shutil.rmtree(install_dir)
-        install_dir.mkdir(parents=True)
-        with tarfile.open(archive, "r:gz") as tf:
-            tf.extractall(install_dir)
+        extract_archive(archive, install_dir)
 
     bin_target = next(install_dir.rglob("bin/ABDownloadManager"), None)
     if bin_target:
         safe_symlink(bin_target, BIN_DIR / "ABDownloadManager")
-    _save_version("ab_download_manager", tag)
+    save_version("ab_download_manager", tag)
     console.print(f"[green][✔] AB Download Manager updated to {tag}.[/green]")
 
 
@@ -270,8 +257,12 @@ def _install_antigravity_client() -> None:
     )
     sandbox_bin = Path("/opt/antigravity-client/chrome-sandbox")
     if sandbox_bin.exists():
-        subprocess.run(["sudo", "chown", "root:root", str(sandbox_bin)], check=True)
-        subprocess.run(["sudo", "chmod", "4755", str(sandbox_bin)], check=True)
+        tar_sha = hashlib.sha256(tar_p.read_bytes()).hexdigest()
+        console.print(f"[dim]Tarball SHA256: {tar_sha}[/dim]")
+        ans = input("Set setuid root (4755) on chrome-sandbox? [y/N]: ").strip().lower()
+        if ans == "y":
+            subprocess.run(["sudo", "chown", "root:root", str(sandbox_bin)], check=True)
+            subprocess.run(["sudo", "chmod", "4755", str(sandbox_bin)], check=True)
     ext = icon_p.suffix
     subprocess.run(
         ["sudo", "cp", str(icon_p), f"/opt/antigravity-client/app-icon{ext}"],
@@ -296,9 +287,13 @@ Categories=Development;IDE;
 class CustomInstaller(InstallerPlugin):
     method = "custom"
     supports_upgrade = True
+    required = ("binary",)
 
     def is_installed(self, item: CatalogItem) -> bool:
         return is_binary_installed(item.raw.get("binary", ""))
+
+    def is_managed(self, item: CatalogItem) -> bool:
+        return item.key in load_versions()
 
     def install(self, item: CatalogItem) -> None:
         handler = _CUSTOM_HANDLERS.get(item.key)

@@ -4,9 +4,8 @@ from pathlib import Path
 
 from rich.console import Console
 
-from so_manager import get_repo_root
-
 console = Console()
+JUSTFILE_MARKER = "# managed-by: so dev"
 
 
 def _update_gitignore(project_dir: Path) -> None:
@@ -16,7 +15,7 @@ def _update_gitignore(project_dir: Path) -> None:
 
     is_python = any(
         (project_dir / marker).exists()
-        for marker in ("pyproject.toml", "requirements.txt", "src")
+        for marker in ("pyproject.toml", "requirements.txt")
     )
     if not is_python:
         skip_dirs = {".git", ".venv", "node_modules", "__pycache__"}
@@ -52,15 +51,32 @@ def init_or_update_devutils(
     target_dir: Path | None = None, update_only: bool = False
 ) -> None:
     proj = (target_dir or Path.cwd()).resolve()
-    tpl_dir = get_repo_root() / "src" / "so_manager" / "templates" / "devutils"
+    tpl_dir = Path(__file__).resolve().parents[1] / "templates" / "devutils"
+
+    if update_only and not (proj / "devutils").exists():
+        console.print(
+            f"[red][✘] No devutils/ directory found in {proj}. Run 'so dev init' first.[/red]"
+        )
+        return
 
     for sub in ("just", "configs", "scripts", "reports"):
         (proj / "devutils" / sub).mkdir(parents=True, exist_ok=True)
 
     _update_gitignore(proj)
 
+    jf = proj / "justfile"
+    if (
+        not update_only
+        and jf.exists()
+        and JUSTFILE_MARKER not in jf.read_text(encoding="utf-8")
+    ):
+        shutil.copy2(jf, jf.with_name("justfile.pre-so.bak"))
+        console.print(
+            "[yellow][!] Existing justfile backed up to justfile.pre-so.bak[/yellow]"
+        )
+
     # Core runtime files (always written on init and --update)
-    shutil.copy2(tpl_dir / "justfile.tpl", proj / "justfile")
+    shutil.copy2(tpl_dir / "justfile.tpl", jf)
     shutil.copy2(tpl_dir / "dev.just.tpl", proj / "devutils" / "just" / "dev.just")
     shutil.copy2(
         tpl_dir / "make_tree.py.tpl", proj / "devutils" / "scripts" / "make_tree.py"

@@ -7,12 +7,19 @@ BUNDLES_PATH = Path("devutils/configs/bundles.json")
 REPORTS_DIR = Path("devutils/reports")
 
 
-def is_ignored(name: str, ignore_patterns: list[str]) -> bool:
-    return any(fnmatch.fnmatch(name, pat) for pat in ignore_patterns)
+def is_ignored(name: str, rel_path: str, ignore_patterns: list[str]) -> bool:
+    for pat in ignore_patterns:
+        if "/" in pat:
+            if fnmatch.fnmatch(rel_path, pat):
+                return True
+        elif fnmatch.fnmatch(name, pat) or fnmatch.fnmatch(rel_path, pat):
+            return True
+    return False
 
 
 def build_tree(
     current_dir: Path,
+    root_dir: Path,
     prefix: str,
     depth: int,
     max_depth: int,
@@ -30,16 +37,19 @@ def build_tree(
     except PermissionError:
         return [f"{prefix}[Permission Denied]"]
 
-    entries = [e for e in entries if not is_ignored(e.name, ignore_patterns)]
-    lines = []
+    filtered: list[tuple[Path, str]] = []
+    for e in entries:
+        rel_path = e.relative_to(root_dir).as_posix()
+        if not is_ignored(e.name, rel_path, ignore_patterns):
+            filtered.append((e, rel_path))
 
-    for idx, entry in enumerate(entries):
-        is_last = idx == len(entries) - 1
+    lines = []
+    for idx, (entry, rel_path) in enumerate(filtered):
+        is_last = idx == len(filtered) - 1
         connector = "└── " if is_last else "├── "
         extension = "    " if is_last else "│   "
 
         if entry.is_dir():
-            rel_path = entry.as_posix().lstrip("./")
             if entry.name in collapse_dirs or rel_path in collapse_dirs:
                 try:
                     file_count = sum(1 for _ in entry.rglob("*") if _.is_file())
@@ -53,6 +63,7 @@ def build_tree(
                 lines.extend(
                     build_tree(
                         entry,
+                        root_dir,
                         prefix + extension,
                         depth + 1,
                         max_depth,
@@ -67,7 +78,7 @@ def build_tree(
 
 
 def generate_profile(name: str, cfg: dict) -> None:
-    root = Path(cfg.get("root", "."))
+    root = Path(cfg.get("root", ".")).resolve()
     if not root.exists():
         print(f"[SKIP] Tree '{name}': root path '{root}' does not exist.")
         return
@@ -76,17 +87,19 @@ def generate_profile(name: str, cfg: dict) -> None:
     ignore_patterns = cfg.get("ignore", [])
     collapse_dirs = cfg.get("collapse_dirs", [])
 
-    header = f"{root.resolve().name}/" if str(root) == "." else f"{root}/"
+    header = f"{root.name}/"
     tree_lines = [header] + build_tree(
-        root, "", 1, max_depth, ignore_patterns, collapse_dirs
+        root, root, "", 1, max_depth, ignore_patterns, collapse_dirs
     )
 
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     out_file = REPORTS_DIR / f"tree-{name}.txt"
     out_file.write_text("\n".join(tree_lines) + "\n", encoding="utf-8")
     print(f"[OK] Generated {out_file}")
 
 
 def main() -> None:
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     if not BUNDLES_PATH.exists():
         print(f"Error: {BUNDLES_PATH} not found.")
         sys.exit(1)

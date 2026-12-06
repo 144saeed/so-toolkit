@@ -1,8 +1,12 @@
+import subprocess
+import tarfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from so_manager import cli
-from so_manager.installers import apt, github
+import pytest
+
+from so_manager import cli, utils
+from so_manager.installers import apt
 from so_manager.installers.base import CatalogItem
 
 
@@ -28,11 +32,56 @@ def test_apt_update_runs_only_once(monkeypatch) -> None:
 
 def test_versions_file_roundtrip(tmp_path: Path, monkeypatch) -> None:
     vfile = tmp_path / "versions.json"
-    monkeypatch.setattr(github, "VERSIONS_FILE", vfile)
+    monkeypatch.setattr(utils, "VERSIONS_FILE", vfile)
 
-    assert github._load_versions() == {}
-    github._save_version("zotero", "7.0.1")
-    assert github._load_versions() == {"zotero": "7.0.1"}
+    assert utils.load_versions() == {}
+    utils.save_version("zotero", "7.0.1")
+    assert utils.load_versions() == {"zotero": "7.0.1"}
+
+
+def test_apt_repo_rollback_on_failure(tmp_path: Path, monkeypatch) -> None:
+    calls: list[list[str]] = []
+    monkeypatch.setattr(apt, "download_file", lambda url, dest: dest.write_text("k"))
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd[:3] == ["sudo", "apt", "update"]:
+            raise subprocess.CalledProcessError(1, cmd)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(apt.subprocess, "run", fake_run)
+    item = CatalogItem(
+        "demo",
+        "apt_repo",
+        "core",
+        True,
+        "Dev",
+        "",
+        {
+            "package": "demo",
+            "binary": "demo",
+            "key_url": "https://example.com/key.asc",
+            "repo_line": "deb [arch=amd64] https://example.com/repo stable main",
+        },
+    )
+
+    with pytest.raises(subprocess.CalledProcessError):
+        apt.AptRepoInstaller().install(item)
+
+    assert ["sudo", "rm", "-f", "/etc/apt/sources.list.d/demo.list"] in calls
+
+
+def test_extract_archive_rejects_tar_slip(tmp_path: Path) -> None:
+    tar_path = tmp_path / "evil.tar.gz"
+    with tarfile.open(tar_path, "w:gz") as tf:
+        info = tarfile.TarInfo(name="../../evil.txt")
+        info.size = 4
+        import io
+
+        tf.addfile(info, io.BytesIO(b"evil"))
+
+    with pytest.raises(tarfile.TarError):
+        utils.extract_archive(tar_path, tmp_path / "out")
 
 
 def test_update_skips_items_with_supports_upgrade_false(monkeypatch) -> None:
@@ -61,9 +110,54 @@ def test_update_skips_items_with_supports_upgrade_false(monkeypatch) -> None:
     )
     monkeypatch.setattr(CatalogItem, "is_installed", lambda self: True)
     monkeypatch.setattr(
-        cli, "_dispatch_install", lambda item: dispatched.append(item.key)
+        cli, "_dispatch_install", lambda item: dispatched.append(item.key) or True
+    )
+
+    monkeypatch.setattr(
+        cli,
+        "get_installer",
+        lambda _: SimpleNamespace(supports_upgrade=True, is_managed=lambda item: True),
     )
 
     cli._run_update(autoremove=False)
 
     assert dispatched == ["gh"]
+
+
+def test_dispatch_install_continues_and_exits_nonzero(monkeypatch) -> None:
+    import json
+
+    import typer
+
+    item_bad = CatalogItem("bad", "github", "core", True, "Dev", "", {})
+    item_ok = CatalogItem("good", "github", "core", True, "Dev", "", {})
+    monkeypatch.setattr(cli, "load_catalog", lambda: [item_bad, item_ok])
+
+    class FakeInstaller:
+        def install(self, item: CatalogItem) -> None:
+            if item.key == "bad":
+                raise json.JSONDecodeError("bad json", "", 0)
+
+    monkeypatch.setattr(cli, "get_installer", lambda _: FakeInstaller())
+
+    with pytest.raises(typer.Exit) as exc_info:
+        cli.install_packages(keys=["bad", "good"])
+    assert exc_info.value.exit_code == 1
+
+
+def test_self_uninstall_removes_only_so_block(tmp_path: Path, monkeypatch) -> None:
+    zshrc = tmp_path / ".zshrc"
+    zshrc.write_text(
+        "export FOO=1\n"
+        "# >>> SO PACKAGES INITIALIZATION >>>\n"
+        "export SO_MANAGER_ROOT=/tmp/so\n"
+        "# <<< SO PACKAGES INITIALIZATION <<<\n"
+        "export BAR=2\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(cli.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(cli.shutil, "which", lambda _: None)
+
+    cli.self_uninstall(yes=True)
+
+    assert zshrc.read_text(encoding="utf-8") == "export FOO=1\nexport BAR=2\n"

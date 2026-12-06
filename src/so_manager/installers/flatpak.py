@@ -11,6 +11,7 @@ console = Console()
 
 class FlatpakInstaller(InstallerPlugin):
     method = "flatpak"
+    required = ("app_id",)
 
     def is_installed(self, item: CatalogItem) -> bool:
         if not shutil.which("flatpak"):

@@ -24,10 +24,15 @@ class CatalogItem:
 class InstallerPlugin(ABC):
     method: str = ""
     supports_upgrade: bool = False
+    required: tuple[str, ...] = ()
 
     @abstractmethod
     def is_installed(self, item: CatalogItem) -> bool:
         """Return True if the catalog item is currently installed on the system."""
+
+    def is_managed(self, item: CatalogItem) -> bool:
+        """Return True if this item is managed by so-toolkit for upgrades."""
+        return self.is_installed(item)
 
     @abstractmethod
     def install(self, item: CatalogItem) -> None:

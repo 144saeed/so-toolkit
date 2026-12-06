@@ -36,8 +36,15 @@ def _discover_plugins() -> None:
                 f"so_user_plugin_{py_file.stem}", py_file
             )
             if spec and spec.loader:
-                module = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(module)
+                try:
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                except Exception as exc:  # noqa: BLE001
+                    from rich.console import Console
+
+                    Console().print(
+                        f"[yellow][!] Failed to load user plugin '{py_file.name}': {exc}[/yellow]"
+                    )
 
     _DISCOVERED = True
 

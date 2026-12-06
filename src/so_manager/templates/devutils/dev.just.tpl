@@ -35,23 +35,19 @@ test:
 
 # Scan all .venv directories and save installed packages to devutils/reports/env-status.txt
 env-check:
-    @mkdir -p devutils/reports
-    @python3 -c 'import shutil, subprocess; from pathlib import Path; venvs = sorted(p for p in Path(".").rglob(".venv") if p.is_dir()); out = Path("devutils/reports/env-status.txt"); lines = []; [lines.extend([f"=== {v} ===", subprocess.run([shutil.which("uv"), "pip", "list", "--python", str(v / "bin/python")] if shutil.which("uv") else [str(v / "bin/pip"), "list"], capture_output=True, text=True).stdout.strip(), ""]) for v in venvs if (v / "bin/python").exists()]; out.write_text("\n".join(lines) if lines else "No .venv directories found.\n", encoding="utf-8"); print(f"[OK] Scanned {len(venvs)} .venv(s) -> {out}")'
+    @python3 devutils/scripts/run_mix.py --env-check
 
-# Update requirements.txt for isolated .venv environments that already use requirements.txt
+# Update requirements.lock.txt for isolated .venv environments that use requirements.txt
 freeze:
     @found=0; \
-    for req in $(find . -maxdepth 3 -name 'requirements.txt' -not -path '*/.venv/*' -not -path '*/node_modules/*'); do \
+    find . -maxdepth 3 -name 'requirements.txt' -not -path '*/.venv/*' -not -path '*/node_modules/*' -print0 | while IFS= read -r -d '' req; do \
         dir=$(dirname "$req"); \
         if [ -x "$dir/.venv/bin/pip" ]; then \
-            "$dir/.venv/bin/pip" freeze > "$req"; \
-            echo "[OK] Froze $dir/.venv -> $req"; \
+            "$dir/.venv/bin/pip" freeze > "$dir/requirements.lock.txt"; \
+            echo "[OK] Froze $dir/.venv -> $dir/requirements.lock.txt"; \
             found=1; \
         fi; \
-    done; \
-    if [ "$found" -eq 0 ]; then \
-        echo "[SKIP] No requirements.txt paired with a .venv found."; \
-    fi
+    done
 
 # Format/fix code first, then rebuild all AI context bundles
 prep: fix mix-all
@@ -65,7 +61,7 @@ tree-all:
 
 # Generate a specific directory tree (e.g., just tree full)
 tree target:
-    @python3 devutils/scripts/make_tree.py {{target}}
+    @python3 devutils/scripts/make_tree.py '{{target}}'
 
 # Bundle all project repomix profiles defined in bundles.json
 bundle-all:
@@ -73,15 +69,15 @@ bundle-all:
 
 # Bundle a specific profile (or pick interactively with fzf if no target is given)
 mix target="":
-    @python3 devutils/scripts/run_mix.py {{target}}
+    @python3 devutils/scripts/run_mix.py '{{target}}'
 
 # Enable devutils repomix bundling in mix-all
 devutils-on:
-    @python3 -c 'import json; from pathlib import Path; p = Path("devutils/configs/bundles.json"); d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}; d["bundle_devutils"] = True; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8"); print("[OK] bundle_devutils -> True")'
+    @python3 devutils/scripts/run_mix.py --toggle-devutils on
 
 # Disable devutils repomix bundling in mix-all
 devutils-off:
-    @python3 -c 'import json; from pathlib import Path; p = Path("devutils/configs/bundles.json"); d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}; d["bundle_devutils"] = False; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8"); print("[OK] bundle_devutils -> False")'
+    @python3 devutils/scripts/run_mix.py --toggle-devutils off
 
 # Force-build the devutils repomix bundle regardless of toggle state
 mix-devutils:
@@ -90,7 +86,7 @@ mix-devutils:
 
 # Copy a generated report file directly to system clipboard
 clip target:
-    @python3 devutils/scripts/run_mix.py --clip {{target}}
+    @python3 devutils/scripts/run_mix.py --clip '{{target}}'
 
 # Auto-import any extra *.just files in devutils/just/ into project.just
 sync:
@@ -100,10 +96,5 @@ sync:
 info:
     @python3 devutils/scripts/run_mix.py --info
 
-# Show size and estimated tokens of generated files in reports/
-status:
-    @python3 devutils/scripts/run_mix.py --status
-
-# Add google-antigravity Python SDK locally via uv
-add-agy:
-    @uv add google-antigravity
+# Add project-specific recipes here (e.g., run-dashboard, build-paper).
+# Any extra *.just files added to devutils/just/ can be auto-linked via `just sync`.

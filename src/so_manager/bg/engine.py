@@ -80,7 +80,7 @@ def _fetch_wallhaven(target: Path, category: str) -> bool:
         req = urllib.request.Request(api, headers={"User-Agent": "so-manager"})
         with urllib.request.urlopen(req, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        img_url = data.get("data", [{}])[0].get("path", "")
+        img_url = (data.get("data") or [{}])[0].get("path", "")
         if not img_url:
             return False
         req_img = urllib.request.Request(img_url, headers={"User-Agent": "so-manager"})
@@ -113,10 +113,12 @@ def apply_wallpaper(img_path: Path) -> None:
     )
 
 
-def _clean_old(max_retention: int) -> None:
+def _clean_old(max_retention: int, keep: Path | None = None) -> None:
     files = sorted(WALLPAPER_DIR.glob("*.jpg"), key=lambda p: p.stat().st_mtime)
     if len(files) > max_retention:
         for old in files[: len(files) - max_retention]:
+            if keep and old.resolve() == keep.resolve():
+                continue
             old.unlink(missing_ok=True)
 
 
@@ -124,7 +126,10 @@ def run_fetch() -> None:
     WALLPAPER_DIR.mkdir(parents=True, exist_ok=True)
     cfg = get_config()
     category = cfg.get("CATEGORY", "nature")
-    max_ret = int(cfg.get("MAX_RETENTION", "25"))
+    try:
+        max_ret = max(1, int(cfg.get("MAX_RETENTION", "25")))
+    except ValueError:
+        max_ret = 25
 
     target = WALLPAPER_DIR / f"wallpaper_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
     ok = (
@@ -134,8 +139,8 @@ def run_fetch() -> None:
     )
 
     if ok:
-        _clean_old(max_ret)
         apply_wallpaper(target)
+        _clean_old(max_ret, keep=target)
         console.print(f"[green][✔] Wallpaper updated ({target.name})[/green]")
     else:
         target.unlink(missing_ok=True)

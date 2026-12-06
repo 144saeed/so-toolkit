@@ -1,10 +1,12 @@
 import subprocess
+import tempfile
 from pathlib import Path
 
 from rich.console import Console
 
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
+from so_manager.utils import download_file
 
 console = Console()
 _APT_UPDATED = False
@@ -12,6 +14,7 @@ _APT_UPDATED = False
 
 class AptInstaller(InstallerPlugin):
     method = "apt"
+    required = ("packages",)
 
     def is_installed(self, item: CatalogItem) -> bool:
         pkgs = item.raw.get("packages", [])
@@ -53,6 +56,7 @@ class AptInstaller(InstallerPlugin):
 
 class AptRepoInstaller(InstallerPlugin):
     method = "apt_repo"
+    required = ("package", "binary", "key_url", "repo_line")
 
     def is_installed(self, item: CatalogItem) -> bool:
         from so_manager.utils import is_binary_installed
@@ -69,11 +73,34 @@ class AptRepoInstaller(InstallerPlugin):
         console.print(
             f"[blue][*] Configuring repository and installing '{pkg}'...[/blue]"
         )
-        subprocess.run(["sudo", "mkdir", "-p", "/etc/apt/keyrings"], check=True)
-
-        cmd_key = f"curl -fsSL '{key_url}' | gpg --dearmor | sudo tee '{keyring_path}' > /dev/null"
-        subprocess.run(["bash", "-c", cmd_key], check=True)
-        subprocess.run(["sudo", "chmod", "a+r", str(keyring_path)], check=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            asc_path = Path(tmp) / "key.asc"
+            gpg_path = Path(tmp) / "key.gpg"
+            download_file(key_url, asc_path)
+            subprocess.run(
+                [
+                    "gpg",
+                    "--batch",
+                    "--yes",
+                    "--dearmor",
+                    "-o",
+                    str(gpg_path),
+                    str(asc_path),
+                ],
+                check=True,
+            )
+            subprocess.run(
+                [
+                    "sudo",
+                    "install",
+                    "-D",
+                    "-m",
+                    "0644",
+                    str(gpg_path),
+                    str(keyring_path),
+                ],
+                check=True,
+            )
 
         signed_repo = repo_line.replace("deb [", f"deb [signed-by={keyring_path} ")
         if "deb [" not in repo_line:
@@ -81,17 +108,21 @@ class AptRepoInstaller(InstallerPlugin):
                 "deb ", f"deb [signed-by={keyring_path}] ", 1
             )
 
-        subprocess.run(
-            ["sudo", "tee", str(list_path)],
-            input=f"{signed_repo}\n",
-            text=True,
-            stdout=subprocess.DEVNULL,
-            check=True,
-        )
         global _APT_UPDATED
-        subprocess.run(["sudo", "apt", "update"], check=True)
-        _APT_UPDATED = True
-        subprocess.run(["sudo", "apt", "install", "-y", pkg], check=True)
+        try:
+            subprocess.run(
+                ["sudo", "tee", str(list_path)],
+                input=f"{signed_repo}\n",
+                text=True,
+                stdout=subprocess.DEVNULL,
+                check=True,
+            )
+            subprocess.run(["sudo", "apt", "update"], check=True)
+            _APT_UPDATED = True
+            subprocess.run(["sudo", "apt", "install", "-y", pkg], check=True)
+        except subprocess.CalledProcessError:
+            subprocess.run(["sudo", "rm", "-f", str(list_path)], check=False)
+            raise
         console.print(f"[green][✔] {pkg} installed.[/green]")
 
     def uninstall(self, item: CatalogItem) -> None:

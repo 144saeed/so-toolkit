@@ -2,6 +2,8 @@
 alias ls='eza --icons'
 alias ll='eza -la --icons --git'
 alias tree='eza --tree --icons'
+command -v batcat >/dev/null 2>&1 && alias bat='batcat'
+command -v fdfind >/dev/null 2>&1 && alias fd='fdfind'
 alias mcat='bat --style=plain'
 alias mfind='fd'
 alias mgrep='rg'
@@ -16,6 +18,14 @@ alias so-clean='so clean'
 # Fast Node Manager (fnm) auto-environment
 if command -v fnm &>/dev/null; then
     eval "$(fnm env --use-on-cd)"
+fi
+
+if command -v starship &>/dev/null; then
+    eval "$(starship init zsh)"
+fi
+
+if command -v zoxide &>/dev/null; then
+    eval "$(zoxide init zsh)"
 fi
 
 # Load external shell toolkits installed via [git_repo.*] (install_mode = "shell_source")

@@ -56,4 +56,4 @@ Then use `[cargo.ripgrep]` directly in `~/.config/so/catalog.toml`.
 
 ## Execution Order & `sudo` Security
 
-`so update` and `so all` intentionally execute `sudo apt` operations **first** (Phase 1) before running user-space `flatpak`, `uv_tool`, `git_repo`, and `github` downloads (Phase 2). This avoids keeping `sudo` credentials alive in the background during slow network transfers while still requiring only a single password prompt upfront.
+`so update` and `so all` execute in three phases: `sudo apt` operations first (Phase 1), `flatpak` updates (Phase 2), and managed `github`, `uv_tool`, `git_repo`, and `custom` tools (Phase 3). Running `apt` upfront avoids keeping `sudo` credentials alive during slow user-space transfers, though `.deb`-based GitHub releases may still request `sudo` when installed in Phase 3.

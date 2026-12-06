@@ -25,6 +25,18 @@ _SCHEDULE_LABELS = {
 }
 
 
+def timer_active() -> bool:
+    if not shutil.which("systemctl"):
+        return False
+    res = subprocess.run(
+        ["systemctl", "--user", "is-active", "sobg.timer"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return res.stdout.strip() == "active"
+
+
 def _get_current_schedule() -> str:
     timer_file = SYSTEMD_DIR / "sobg.timer"
     if not timer_file.exists():
@@ -68,13 +80,7 @@ WantedBy=timers.target
 
 
 def toggle_timer() -> None:
-    res = subprocess.run(
-        ["systemctl", "--user", "is-active", "sobg.timer"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if res.stdout.strip() == "active":
+    if timer_active():
         subprocess.run(
             ["systemctl", "--user", "disable", "--now", "sobg.timer"], check=False
         )
@@ -92,13 +98,7 @@ def toggle_timer() -> None:
 def interactive_bg_menu() -> None:
     while True:
         cfg = get_config()
-        res = subprocess.run(
-            ["systemctl", "--user", "is-active", "sobg.timer"],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        timer_state = res.stdout.strip() or "inactive"
+        timer_state = "active" if timer_active() else "inactive"
         current_sched = _get_current_schedule()
         count = len(list(WALLPAPER_DIR.glob("*.jpg"))) if WALLPAPER_DIR.exists() else 0
 
