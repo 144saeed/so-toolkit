@@ -76,23 +76,21 @@ def init_or_update_devutils(
         )
 
     # Core runtime files (always written on init and --update)
-    shutil.copy2(tpl_dir / "justfile.tpl", jf)
-    shutil.copy2(tpl_dir / "dev.just.tpl", proj / "devutils" / "just" / "dev.just")
+    shutil.copy2(tpl_dir / "justfile", jf)
+    shutil.copy2(tpl_dir / "dev.just", proj / "devutils" / "just" / "dev.just")
     shutil.copy2(
-        tpl_dir / "make_tree.py.tpl", proj / "devutils" / "scripts" / "make_tree.py"
+        tpl_dir / "make_tree.py", proj / "devutils" / "scripts" / "make_tree.py"
     )
-    shutil.copy2(
-        tpl_dir / "run_mix.py.tpl", proj / "devutils" / "scripts" / "run_mix.py"
-    )
+    shutil.copy2(tpl_dir / "run_mix.py", proj / "devutils" / "scripts" / "run_mix.py")
 
     # Project-specific user files (created ONLY if missing; never overwritten on --update)
     project_just = proj / "devutils" / "just" / "project.just"
     if not project_just.exists():
-        shutil.copy2(tpl_dir / "project.just.tpl", project_just)
+        shutil.copy2(tpl_dir / "project.just", project_just)
 
     bundles_json = proj / "devutils" / "configs" / "bundles.json"
     if not bundles_json.exists():
-        shutil.copy2(tpl_dir / "bundles.json.tpl", bundles_json)
+        shutil.copy2(tpl_dir / "bundles.json", bundles_json)
 
     notes_md = proj / "devutils" / "configs" / "notes.md"
     if not notes_md.exists():

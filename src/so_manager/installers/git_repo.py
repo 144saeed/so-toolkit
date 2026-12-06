@@ -5,9 +5,9 @@ from pathlib import Path
 
 from rich.console import Console
 
+from so_manager import utils
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
-from so_manager.utils import BIN_DIR
 
 console = Console()
 REPOS_DIR = Path.home() / ".local" / "share" / "so" / "repos"
@@ -72,7 +72,7 @@ class GitRepoInstaller(InstallerPlugin):
             binary_name = item.raw.get("binary", Path(rel_target).name)
             src_bin = (repo_dir / rel_target).resolve()
             src_bin.chmod(0o755)
-            safe_symlink(src_bin, BIN_DIR / binary_name)
+            safe_symlink(src_bin, utils.BIN_DIR / binary_name)
 
         elif mode == "shell_source":
             SHELL_PLUGIN_DIR.mkdir(parents=True, exist_ok=True)
@@ -92,7 +92,7 @@ class GitRepoInstaller(InstallerPlugin):
             subprocess.run(["uv", "tool", "uninstall", pkg_name], check=False)
         elif mode == "symlink":
             binary_name = item.raw.get("binary", Path(item.raw["bin_target"]).name)
-            (BIN_DIR / binary_name).unlink(missing_ok=True)
+            (utils.BIN_DIR / binary_name).unlink(missing_ok=True)
         elif mode == "shell_source":
             (SHELL_PLUGIN_DIR / f"{item.key}.zsh").unlink(missing_ok=True)
         if repo_dir.exists():

@@ -9,11 +9,10 @@ from pathlib import Path
 
 from rich.console import Console
 
-from so_manager import get_repo_root
+from so_manager import get_repo_root, utils
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
 from so_manager.utils import (
-    BIN_DIR,
     download_file,
     extract_archive,
     github_latest_release,
@@ -77,7 +76,7 @@ def _install_fnm() -> None:
         [
             "bash",
             "-c",
-            f'curl -fsSL https://fnm.vercel.app/install | bash -s -- --install-dir "{BIN_DIR}" --skip-shell',
+            f'curl -fsSL https://fnm.vercel.app/install | bash -s -- --install-dir "{utils.BIN_DIR}" --skip-shell',
         ],
         check=True,
     )
@@ -144,7 +143,7 @@ def _install_zotero() -> None:
         install_dir.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(top_dir), str(install_dir))
 
-        safe_symlink(install_dir / "zotero", BIN_DIR / "zotero")
+        safe_symlink(install_dir / "zotero", utils.BIN_DIR / "zotero")
         _write_desktop(
             "zotero",
             f"""
@@ -201,7 +200,7 @@ def _install_abdm() -> None:
 
     bin_target = next(install_dir.rglob("bin/ABDownloadManager"), None)
     if bin_target:
-        safe_symlink(bin_target, BIN_DIR / "ABDownloadManager")
+        safe_symlink(bin_target, utils.BIN_DIR / "ABDownloadManager")
     save_version("ab_download_manager", tag)
     console.print(f"[green][✔] AB Download Manager updated to {tag}.[/green]")
 
@@ -302,7 +301,7 @@ class CustomInstaller(InstallerPlugin):
                 f"[red][✘] No custom handler registered for '{item.key}'.[/red]"
             )
             return
-        BIN_DIR.mkdir(parents=True, exist_ok=True)
+        utils.BIN_DIR.mkdir(parents=True, exist_ok=True)
         handler()
 
 

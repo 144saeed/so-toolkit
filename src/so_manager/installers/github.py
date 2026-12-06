@@ -8,10 +8,10 @@ from pathlib import Path
 
 from rich.console import Console
 
+from so_manager import utils
 from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
 from so_manager.utils import (
-    BIN_DIR,
     download_file,
     extract_archive,
     github_latest_release,
@@ -46,9 +46,11 @@ class GitHubReleaseInstaller(InstallerPlugin):
             return
         targets = [item.raw["binary"], *item.raw.get("extra_binaries", [])]
         for target_bin in targets:
-            (BIN_DIR / target_bin).unlink(missing_ok=True)
+            (utils.BIN_DIR / target_bin).unlink(missing_ok=True)
         remove_version(item.key)
-        console.print(f"[green][✔] {item.key} binaries removed from {BIN_DIR}.[/green]")
+        console.print(
+            f"[green][✔] {item.key} binaries removed from {utils.BIN_DIR}.[/green]"
+        )
 
 
 def _install_github_release(item: CatalogItem) -> None:
@@ -120,7 +122,7 @@ def _install_github_release(item: CatalogItem) -> None:
         else:
             shutil.copy2(download_path, extract_dir / binary_name)
 
-        BIN_DIR.mkdir(parents=True, exist_ok=True)
+        utils.BIN_DIR.mkdir(parents=True, exist_ok=True)
         targets = [binary_name, *extra_binaries]
         for target_bin in targets:
             found = next(
@@ -132,7 +134,7 @@ def _install_github_release(item: CatalogItem) -> None:
                 None,
             )
             if found:
-                dest = BIN_DIR / target_bin
+                dest = utils.BIN_DIR / target_bin
                 tmp_dest = dest.with_name(f".{dest.name}.so-new")
                 shutil.copy2(found, tmp_dest)
                 tmp_dest.chmod(0o755)

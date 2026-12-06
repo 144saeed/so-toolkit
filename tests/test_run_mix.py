@@ -47,10 +47,10 @@ def test_dev_init_backs_up_existing_justfile(tmp_path: Path) -> None:
 def test_template_and_repo_devutils_do_not_drift() -> None:
     root = Path(__file__).resolve().parents[1]
     tpl = root / "src" / "so_manager" / "templates" / "devutils"
-    assert (tpl / "run_mix.py.tpl").read_text(encoding="utf-8") == (
+    assert (tpl / "run_mix.py").read_text(encoding="utf-8") == (
         root / "devutils" / "scripts" / "run_mix.py"
     ).read_text(encoding="utf-8")
-    assert (tpl / "make_tree.py.tpl").read_text(encoding="utf-8") == (
+    assert (tpl / "make_tree.py").read_text(encoding="utf-8") == (
         root / "devutils" / "scripts" / "make_tree.py"
     ).read_text(encoding="utf-8")
 
