@@ -53,6 +53,9 @@ def test_template_and_repo_devutils_do_not_drift() -> None:
     assert (tpl / "make_tree.py").read_text(encoding="utf-8") == (
         root / "devutils" / "scripts" / "make_tree.py"
     ).read_text(encoding="utf-8")
+    assert (tpl / "dev.just").read_text(encoding="utf-8") == (
+        root / "devutils" / "just" / "dev.just"
+    ).read_text(encoding="utf-8")
 
 
 def test_bg_engine_handles_empty_wallhaven(monkeypatch, tmp_path: Path) -> None:
