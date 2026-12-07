@@ -197,6 +197,9 @@ def test_all_system_runs_clean_even_when_update_fails(monkeypatch) -> None:
 
 def test_menu_survives_failed_update(monkeypatch) -> None:
     choices = iter(["4) Full System Update", "q) Exit"])
+    monkeypatch.setattr(
+        cli.shutil, "which", lambda name: "/usr/bin/fzf" if name == "fzf" else None
+    )
     monkeypatch.setattr(cli, "fzf_choose_one", lambda *a, **kw: next(choices))
     monkeypatch.setattr(cli, "_run_update", lambda **kwargs: ["gh"])
     monkeypatch.setattr("builtins.input", lambda *a: "")
