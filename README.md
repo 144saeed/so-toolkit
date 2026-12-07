@@ -35,6 +35,16 @@ so install --default   # Or install all core default packages
 
 ```
 
+### Upgrading from `v1.2.x`
+
+If you installed an earlier version before `so self-update` was added:
+
+```bash
+cd ~/Projects/so-toolkit && git pull && uv tool install --force --editable .
+```
+
+For future releases, simply run `so self-update`. If you previously initialized `devutils` in other repositories, run `so dev update` inside them to sync the updated templates.
+
 ## Documentation
 
 - [Architecture & Plugin System](docs/architecture.md) — Plugin contracts, Mermaid diagram, and writing custom plugins

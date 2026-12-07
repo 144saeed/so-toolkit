@@ -1,3 +1,4 @@
+import contextlib
 import os
 import re
 import shlex
@@ -130,10 +131,11 @@ def main_callback(ctx: typer.Context) -> None:
                     _dispatch_install(item)
             input("Press ENTER to return...")
         elif choice.startswith("4)"):
-            update_system()
+            _run_update(autoremove=True)
             input("Press ENTER to return...")
         elif choice.startswith("5)"):
-            all_system()
+            with contextlib.suppress(typer.Exit):
+                all_system()
             input("Press ENTER to return...")
         elif choice.startswith("6)"):
             interactive_bg_menu()

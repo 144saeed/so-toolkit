@@ -56,6 +56,24 @@ def test_template_and_repo_devutils_do_not_drift() -> None:
     assert (tpl / "dev.just").read_text(encoding="utf-8") == (
         root / "devutils" / "just" / "dev.just"
     ).read_text(encoding="utf-8")
+    assert (tpl / "justfile").read_text(encoding="utf-8") == (
+        root / "justfile"
+    ).read_text(encoding="utf-8")
+
+
+def test_make_tree_anchored_ignore() -> None:
+    import importlib.util
+
+    script_path = (
+        Path(__file__).resolve().parents[1] / "devutils" / "scripts" / "make_tree.py"
+    )
+    spec = importlib.util.spec_from_file_location("make_tree", script_path)
+    assert spec and spec.loader
+    make_tree = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(make_tree)
+
+    assert make_tree.is_ignored("devutils", "src/x/devutils", ["/devutils"]) is False
+    assert make_tree.is_ignored("devutils", "devutils", ["/devutils"]) is True
 
 
 def test_bg_engine_handles_empty_wallhaven(monkeypatch, tmp_path: Path) -> None:
@@ -74,3 +92,20 @@ def test_bg_engine_handles_empty_wallhaven(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(engine, "_get_resolution", lambda: "1920x1080")
     monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **kw: FakeResp())
     assert engine._fetch_wallhaven(tmp_path / "w.jpg", "nonexistent") is False
+
+
+def test_bg_engine_handles_empty_bing(monkeypatch, tmp_path: Path) -> None:
+    import io
+    import json
+
+    from so_manager.bg import engine
+
+    class FakeResp:
+        def __enter__(self):
+            return io.BytesIO(json.dumps({"images": []}).encode("utf-8"))
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **kw: FakeResp())
+    assert engine._fetch_bing(tmp_path / "b.jpg") is False

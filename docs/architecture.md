@@ -1,6 +1,6 @@
 # Architecture & Plugin System
 
-`so-toolkit` is built as a **Modular Monolith** with zero-leak plugin discovery. The core CLI and catalog registry have no hardcoded knowledge of specific package managers or installation methods.
+`so-toolkit` is built as a **Modular Monolith** with zero-leak plugin discovery. Installation methods are plugins; system-wide upgrade and cleanup phases for APT and Flatpak are built into the CLI.
 
 ## System Overview
 

@@ -21,6 +21,6 @@ jobs:
       - name: Check formatting with ruff
         run: uv run ruff format --check .
       - name: Validate devutils just template
-        run: uvx --from rust-just just --justfile src/so_manager/templates/devutils/dev.just --summary
+        run: uvx --from "rust-just<2" just --justfile src/so_manager/templates/devutils/dev.just --summary
       - name: Run pytest
         run: uv run pytest

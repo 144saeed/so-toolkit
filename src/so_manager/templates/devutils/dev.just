@@ -79,7 +79,6 @@ devutils-off:
 
 # Force-build the devutils repomix bundle regardless of toggle state
 mix-devutils:
-    @mkdir -p devutils/reports
     @python3 devutils/scripts/run_mix.py --devutils --force
 
 # Copy a generated report file directly to system clipboard

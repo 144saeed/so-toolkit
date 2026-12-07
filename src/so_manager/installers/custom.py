@@ -257,7 +257,8 @@ def _install_antigravity_client() -> None:
     )
     sandbox_bin = Path("/opt/antigravity-client/chrome-sandbox")
     if sandbox_bin.exists():
-        tar_sha = hashlib.sha256(tar_p.read_bytes()).hexdigest()
+        with open(tar_p, "rb") as f:
+            tar_sha = hashlib.file_digest(f, "sha256").hexdigest()
         console.print(f"[dim]Tarball SHA256: {tar_sha}[/dim]")
         ans = input("Set setuid root (4755) on chrome-sandbox? [y/N]: ").strip().lower()
         if ans == "y":
@@ -288,11 +289,10 @@ class CustomInstaller(InstallerPlugin):
     method = "custom"
     supports_upgrade = True
     required = ("binary",)
+    _SELF_UPDATING = frozenset({"uv", "antigravity_cli"})
 
     def is_installed(self, item: CatalogItem) -> bool:
         return is_binary_installed(item.raw.get("binary", ""))
-
-    _SELF_UPDATING = frozenset({"uv", "antigravity_cli"})
 
     def is_managed(self, item: CatalogItem) -> bool:
         return item.key in load_versions() or (

@@ -8,7 +8,7 @@ Initialize your personal override file:
 so config init
 ```
 
-Any `[method.key]` section in `~/.config/so/catalog.toml` merges with or overrides the built-in entry of the same key.
+Any `[method.key]` section in `~/.config/so/catalog.toml` merges with or overrides the built-in entry of the same key. Set `enabled = false` to hide a built-in item. Note that overriding an array field (such as `packages`) replaces the original list rather than appending to it.
 
 ## Supported Installer Methods
 

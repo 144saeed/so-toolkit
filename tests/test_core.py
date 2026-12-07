@@ -193,3 +193,29 @@ def test_all_system_runs_clean_even_when_update_fails(monkeypatch) -> None:
 
     assert exc_info.value.exit_code == 1
     assert cleaned == [True]
+
+
+def test_menu_survives_failed_update(monkeypatch) -> None:
+    choices = iter(["4) Full System Update", "q) Exit"])
+    monkeypatch.setattr(cli, "fzf_choose_one", lambda *a, **kw: next(choices))
+    monkeypatch.setattr(cli, "_run_update", lambda **kwargs: ["gh"])
+    monkeypatch.setattr("builtins.input", lambda *a: "")
+
+    ctx = SimpleNamespace(invoked_subcommand=None)
+    cli.main_callback(ctx)
+
+
+def test_self_updating_custom_ownership(monkeypatch) -> None:
+    from so_manager.installers.custom import CustomInstaller
+
+    monkeypatch.setattr(
+        "so_manager.installers.custom.is_binary_installed", lambda _: True
+    )
+    installer = CustomInstaller()
+    uv_item = CatalogItem("uv", "custom", "core", True, "Dev", "", {"binary": "uv"})
+    zotero_item = CatalogItem(
+        "zotero", "custom", "core", True, "Docs", "", {"binary": "zotero"}
+    )
+
+    assert installer.is_managed(uv_item) is True
+    assert installer.is_managed(zotero_item) is False

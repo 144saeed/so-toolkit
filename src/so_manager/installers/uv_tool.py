@@ -19,6 +19,22 @@ class UvToolInstaller(InstallerPlugin):
 
         return is_binary_installed(item.raw.get("binary", item.key))
 
+    def is_managed(self, item: CatalogItem) -> bool:
+        if not shutil.which("uv"):
+            return False
+        res = subprocess.run(
+            ["uv", "tool", "list"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        pkg = item.raw.get("package", item.key)
+        return any(
+            line.split()[0] == pkg
+            for line in res.stdout.splitlines()
+            if line and not line.startswith("-")
+        )
+
     def install(self, item: CatalogItem) -> None:
         if not shutil.which("uv"):
             console.print("[red][✘] 'uv' not found in PATH. Install 'uv' first.[/red]")
