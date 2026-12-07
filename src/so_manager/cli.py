@@ -9,6 +9,7 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
+from so_manager import get_repo_root
 from so_manager.bg.engine import run_fetch
 from so_manager.bg.manager import install_timer, interactive_bg_menu
 from so_manager.dev.manager import init_or_update_devutils
@@ -402,6 +403,42 @@ def all_system(
 def doctor_cmd() -> None:
     """Run system diagnostics and verify dependencies, PATH, and timers."""
     run_doctor()
+
+
+@app.command("self-update", rich_help_panel="Diagnostics & Configuration")
+def self_update() -> None:
+    """Update so-toolkit itself via git pull (editable) or uv tool upgrade."""
+    repo_root = get_repo_root()
+    if (repo_root / ".git").exists() and shutil.which("git"):
+        console.print(f"[blue][*] Pulling latest changes in {repo_root}...[/blue]")
+        try:
+            subprocess.run(
+                ["git", "-C", str(repo_root), "pull", "--ff-only"],
+                check=True,
+            )
+            if shutil.which("uv"):
+                subprocess.run(
+                    ["uv", "tool", "install", "--force", "--editable", str(repo_root)],
+                    check=True,
+                )
+        except subprocess.CalledProcessError as exc:
+            console.print(f"[red][✘] Self-update failed: {exc}[/red]")
+            raise typer.Exit(1) from None
+        console.print("[green][✔] so-toolkit updated.[/green]")
+        return
+
+    if shutil.which("uv"):
+        console.print("[blue][*] Upgrading so-toolkit via uv...[/blue]")
+        try:
+            subprocess.run(["uv", "tool", "upgrade", "so-toolkit"], check=True)
+        except subprocess.CalledProcessError as exc:
+            console.print(f"[red][✘] Self-update failed: {exc}[/red]")
+            raise typer.Exit(1) from None
+        console.print("[green][✔] so-toolkit updated.[/green]")
+        return
+
+    console.print("[red][✘] Neither a git repository nor 'uv' was found.[/red]")
+    raise typer.Exit(1)
 
 
 @app.command("self-uninstall", rich_help_panel="Diagnostics & Configuration")

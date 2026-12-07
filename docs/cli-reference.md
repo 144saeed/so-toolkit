@@ -21,6 +21,7 @@
 | `so doctor`                 | Verify CLI dependencies, `PATH`, XDG config, and `sobg.timer` |
 | `so config init`            | Create `~/.config/so/catalog.toml`                            |
 | `so config edit`            | Open `~/.config/so/catalog.toml` in `$EDITOR`                 |
+| `so self-update`            | Update `so-toolkit` via git pull or `uv tool upgrade`         |
 | `so self-uninstall [--yes]` | Remove `so-toolkit` CLI, `sobg.timer`, and `~/.zshrc` block   |
 
 ## Project & Desktop Modules

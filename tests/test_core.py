@@ -103,16 +103,10 @@ def test_update_skips_items_with_supports_upgrade_false(monkeypatch) -> None:
     monkeypatch.setattr(
         cli.subprocess, "run", lambda *a, **kw: SimpleNamespace(returncode=0)
     )
-    monkeypatch.setattr(
-        cli,
-        "get_installer",
-        lambda _: SimpleNamespace(supports_upgrade=True),
-    )
     monkeypatch.setattr(CatalogItem, "is_installed", lambda self: True)
     monkeypatch.setattr(
         cli, "_dispatch_install", lambda item: dispatched.append(item.key) or True
     )
-
     monkeypatch.setattr(
         cli,
         "get_installer",
@@ -161,3 +155,23 @@ def test_self_uninstall_removes_only_so_block(tmp_path: Path, monkeypatch) -> No
     cli.self_uninstall(yes=True)
 
     assert zshrc.read_text(encoding="utf-8") == "export FOO=1\nexport BAR=2\n"
+
+
+def test_self_update_runs_git_pull_and_uv_reinstall(
+    tmp_path: Path, monkeypatch
+) -> None:
+    (tmp_path / ".git").mkdir()
+    calls: list[list[str]] = []
+
+    monkeypatch.setattr(cli, "get_repo_root", lambda: tmp_path)
+    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        cli.subprocess,
+        "run",
+        lambda cmd, **kwargs: calls.append(cmd) or SimpleNamespace(returncode=0),
+    )
+
+    cli.self_update()
+
+    assert ["git", "-C", str(tmp_path), "pull", "--ff-only"] in calls
+    assert ["uv", "tool", "install", "--force", "--editable", str(tmp_path)] in calls
