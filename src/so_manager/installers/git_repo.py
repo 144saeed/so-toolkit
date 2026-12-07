@@ -43,6 +43,10 @@ class GitRepoInstaller(InstallerPlugin):
                 f"[blue][*] Pulling latest updates for '{item.key}'...[/blue]"
             )
             subprocess.run(
+                ["git", "-C", str(repo_dir), "config", "core.fileMode", "false"],
+                check=False,
+            )
+            subprocess.run(
                 ["git", "-C", str(repo_dir), "pull", "--ff-only"], check=True
             )
         else:

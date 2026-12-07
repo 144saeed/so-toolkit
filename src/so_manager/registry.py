@@ -10,6 +10,7 @@ from so_manager.installers.base import CatalogItem
 USER_CONFIG_DIR = Path.home() / ".config" / "so"
 USER_CATALOG_PATH = USER_CONFIG_DIR / "catalog.toml"
 _console = Console()
+_WARNED_UNKNOWN_METHODS: set[str] = set()
 
 
 def _read_toml(path: Path) -> dict:
@@ -47,9 +48,11 @@ def load_catalog() -> list[CatalogItem]:
         if not isinstance(section, dict):
             continue
         if method not in known_methods:
-            _console.print(
-                f"[yellow][!] Unknown catalog method [{method}] ignored.[/yellow]"
-            )
+            if method not in _WARNED_UNKNOWN_METHODS:
+                _WARNED_UNKNOWN_METHODS.add(method)
+                _console.print(
+                    f"[yellow][!] Unknown catalog method [{method}] ignored.[/yellow]"
+                )
             continue
 
         installer = get_installer(method)

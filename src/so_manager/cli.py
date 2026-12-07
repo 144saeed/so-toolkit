@@ -294,24 +294,21 @@ def _run_step(cmd: list[str], label: str) -> None:
         )
 
 
-def _run_update(autoremove: bool = True, dry_run: bool = False) -> None:
+def _run_update(autoremove: bool = True, dry_run: bool = False) -> list[str]:
     upgrade_targets: list[CatalogItem] = []
     skipped = 0
     for item in load_catalog():
         installer = get_installer(item.method)
-        if (
-            installer
-            and installer.supports_upgrade
-            and item.raw.get("supports_upgrade", True)
-            and installer.is_managed(item)
-        ):
+        if not installer or not installer.supports_upgrade:
+            continue
+        if item.raw.get("supports_upgrade", True) and installer.is_managed(item):
             upgrade_targets.append(item)
         else:
             skipped += 1
 
     if dry_run:
         _print_dry_run(upgrade_targets, "update")
-        return
+        return []
 
     console.print("[bold blue]=== [1/3] Updating Ubuntu APT Packages ===[/bold blue]")
     _run_step(["sudo", "apt", "update"], "apt update")
@@ -339,8 +336,7 @@ def _run_update(autoremove: bool = True, dry_run: bool = False) -> None:
             failed.append(item.key)
 
     _print_run_summary("updated", ok, skipped, failed)
-    if failed:
-        raise typer.Exit(1)
+    return failed
 
 
 @app.command("update", rich_help_panel="Package & System Management")
@@ -353,7 +349,8 @@ def update_system(
     ] = False,
 ) -> None:
     """Upgrade APT (first, for single sudo prompt), Flatpak, and external tools."""
-    _run_update(autoremove=True, dry_run=dry_run)
+    if _run_update(autoremove=True, dry_run=dry_run):
+        raise typer.Exit(1)
 
 
 @app.command("clean", rich_help_panel="Package & System Management")
@@ -394,9 +391,11 @@ def all_system(
     ] = False,
 ) -> None:
     """Run full system update followed by system cleanup."""
-    _run_update(autoremove=False)
+    failed = _run_update(autoremove=False)
     console.print()
     clean_system(yes=yes)
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command("doctor", rich_help_panel="Diagnostics & Configuration")

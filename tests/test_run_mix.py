@@ -71,5 +71,6 @@ def test_bg_engine_handles_empty_wallhaven(monkeypatch, tmp_path: Path) -> None:
         def __exit__(self, *args):
             return False
 
+    monkeypatch.setattr(engine, "_get_resolution", lambda: "1920x1080")
     monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **kw: FakeResp())
     assert engine._fetch_wallhaven(tmp_path / "w.jpg", "nonexistent") is False

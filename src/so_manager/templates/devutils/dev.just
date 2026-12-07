@@ -39,13 +39,11 @@ env-check:
 
 # Update requirements.lock.txt for isolated .venv environments that use requirements.txt
 freeze:
-    @found=0; \
-    find . -maxdepth 3 -name 'requirements.txt' -not -path '*/.venv/*' -not -path '*/node_modules/*' -print0 | while IFS= read -r -d '' req; do \
+    @find . -maxdepth 3 -name 'requirements.txt' -not -path '*/.venv/*' -not -path '*/node_modules/*' -print0 | while IFS= read -r -d '' req; do \
         dir=$(dirname "$req"); \
         if [ -x "$dir/.venv/bin/pip" ]; then \
             "$dir/.venv/bin/pip" freeze > "$dir/requirements.lock.txt"; \
             echo "[OK] Froze $dir/.venv -> $dir/requirements.lock.txt"; \
-            found=1; \
         fi; \
     done
 
@@ -99,6 +97,3 @@ info:
 # Show size and estimated tokens of generated files in reports/
 status:
     @python3 devutils/scripts/run_mix.py --status
-
-# Add project-specific recipes here (e.g., run-dashboard, build-paper).
-# Any extra *.just files added to devutils/just/ can be auto-linked via `just sync`.

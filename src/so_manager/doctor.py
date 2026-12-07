@@ -102,9 +102,9 @@ def run_doctor() -> None:
         )
     )
 
-    if shutil.which("apt-get"):
+    if shutil.which("apt-cache"):
         apt_res = subprocess.run(
-            ["apt-get", "update", "-qq"],
+            ["apt-cache", "policy"],
             check=False,
             capture_output=True,
             text=True,
@@ -112,13 +112,13 @@ def run_doctor() -> None:
         apt_err = [
             line.strip()
             for line in (apt_res.stderr or "").splitlines()
-            if "NO_PUBKEY" in line or "Conflicting values" in line
+            if "Conflicting values" in line or line.startswith("E:")
         ]
         checks.append(
             (
-                "APT Sources",
+                "APT Sources (config)",
                 not apt_err,
-                "Clean" if not apt_err else apt_err[0],
+                "No config conflicts" if not apt_err else apt_err[0],
             )
         )
 

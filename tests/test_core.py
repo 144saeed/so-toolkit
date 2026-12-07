@@ -127,8 +127,11 @@ def test_dispatch_install_continues_and_exits_nonzero(monkeypatch) -> None:
     item_ok = CatalogItem("good", "github", "core", True, "Dev", "", {})
     monkeypatch.setattr(cli, "load_catalog", lambda: [item_bad, item_ok])
 
+    calls: list[str] = []
+
     class FakeInstaller:
         def install(self, item: CatalogItem) -> None:
+            calls.append(item.key)
             if item.key == "bad":
                 raise json.JSONDecodeError("bad json", "", 0)
 
@@ -137,6 +140,7 @@ def test_dispatch_install_continues_and_exits_nonzero(monkeypatch) -> None:
     with pytest.raises(typer.Exit) as exc_info:
         cli.install_packages(keys=["bad", "good"])
     assert exc_info.value.exit_code == 1
+    assert calls == ["bad", "good"]
 
 
 def test_self_uninstall_removes_only_so_block(tmp_path: Path, monkeypatch) -> None:
@@ -175,3 +179,17 @@ def test_self_update_runs_git_pull_and_uv_reinstall(
 
     assert ["git", "-C", str(tmp_path), "pull", "--ff-only"] in calls
     assert ["uv", "tool", "install", "--force", "--editable", str(tmp_path)] in calls
+
+
+def test_all_system_runs_clean_even_when_update_fails(monkeypatch) -> None:
+    import typer
+
+    cleaned: list[bool] = []
+    monkeypatch.setattr(cli, "_run_update", lambda **kwargs: ["gh"])
+    monkeypatch.setattr(cli, "clean_system", lambda yes=False: cleaned.append(yes))
+
+    with pytest.raises(typer.Exit) as exc_info:
+        cli.all_system(yes=True)
+
+    assert exc_info.value.exit_code == 1
+    assert cleaned == [True]

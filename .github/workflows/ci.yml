@@ -17,8 +17,10 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev
       - name: Lint with ruff
-        run: uvx ruff@0.11.2 check .
+        run: uv run ruff check .
       - name: Check formatting with ruff
-        run: uvx ruff@0.11.2 format --check .
+        run: uv run ruff format --check .
+      - name: Validate devutils just template
+        run: uvx --from rust-just just --justfile src/so_manager/templates/devutils/dev.just --summary
       - name: Run pytest
         run: uv run pytest

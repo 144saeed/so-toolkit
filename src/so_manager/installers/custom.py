@@ -226,6 +226,7 @@ def _install_vscode_extensions() -> None:
         for ext in missing:
             args.extend(["--install-extension", ext])
         subprocess.run(args, check=True)
+    save_version("vscode_extensions", "managed")
     console.print("[green][✔] VS Code extensions synced.[/green]")
 
 
@@ -291,8 +292,12 @@ class CustomInstaller(InstallerPlugin):
     def is_installed(self, item: CatalogItem) -> bool:
         return is_binary_installed(item.raw.get("binary", ""))
 
+    _SELF_UPDATING = frozenset({"uv", "antigravity_cli"})
+
     def is_managed(self, item: CatalogItem) -> bool:
-        return item.key in load_versions()
+        return item.key in load_versions() or (
+            item.key in self._SELF_UPDATING and self.is_installed(item)
+        )
 
     def install(self, item: CatalogItem) -> None:
         handler = _CUSTOM_HANDLERS.get(item.key)

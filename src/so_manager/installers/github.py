@@ -101,7 +101,8 @@ def _install_github_release(item: CatalogItem) -> None:
 
         if asset_digest.startswith("sha256:"):
             expected = asset_digest.split(":", 1)[1].lower()
-            actual = hashlib.sha256(download_path.read_bytes()).hexdigest().lower()
+            with open(download_path, "rb") as f:
+                actual = hashlib.file_digest(f, "sha256").hexdigest().lower()
             if actual != expected:
                 raise RuntimeError(
                     f"SHA256 mismatch for {asset_name}: expected {expected}, got {actual}"
@@ -136,9 +137,12 @@ def _install_github_release(item: CatalogItem) -> None:
             if found:
                 dest = utils.BIN_DIR / target_bin
                 tmp_dest = dest.with_name(f".{dest.name}.so-new")
-                shutil.copy2(found, tmp_dest)
-                tmp_dest.chmod(0o755)
-                os.replace(tmp_dest, dest)
+                try:
+                    shutil.copy2(found, tmp_dest)
+                    tmp_dest.chmod(0o755)
+                    os.replace(tmp_dest, dest)
+                finally:
+                    tmp_dest.unlink(missing_ok=True)
             else:
                 console.print(
                     f"[yellow][!] Binary '{target_bin}' not found inside archive.[/yellow]"

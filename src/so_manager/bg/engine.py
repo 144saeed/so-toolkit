@@ -63,7 +63,7 @@ def _fetch_bing(target: Path) -> bool:
         api = "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1&mkt=en-US"
         with urllib.request.urlopen(api, timeout=10) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        rel_url = data.get("images", [{}])[0].get("url", "")
+        rel_url = (data.get("images") or [{}])[0].get("url", "")
         if not rel_url:
             return False
         download_file(f"https://www.bing.com{rel_url}", target, timeout=20)

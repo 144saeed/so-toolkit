@@ -5,14 +5,14 @@
 | Command                                    | Description                                                                  |
 | :----------------------------------------- | :--------------------------------------------------------------------------- |
 | `so`                                       | Launch interactive `fzf` dashboard                                           |
-| `so list [--profile core\|science\|extra]` | Show catalog items and installation status                                   |
-| `so install [keys...]`                     | Install specific keys or pick interactively via `fzf`                        |
-| `so install --default`                     | Install all items marked `default = true`                                    |
-| `so install --profile <name>`              | Install all items in a profile                                               |
-| `so uninstall <keys...>`                   | Uninstall catalog items by key                                               |
-| `so update`                                | Upgrade APT (first), Flatpak, and all upgradeable external tools             |
-| `so clean`                                 | Clean trash, thumbnails, `apt autoremove/clean`, and unused Flatpak runtimes |
-| `so all`                                   | Run `so update` followed by `so clean`                                       |
+| `so list [--profile ...] [--missing\|--installed]` | Show catalog items and installation status                                   |
+| `so install [keys...] [--dry-run]`                 | Install specific keys or pick interactively via `fzf`                        |
+| `so install --default [--dry-run]`                 | Install all items marked `default = true`                                    |
+| `so install --profile <name> [--dry-run]`          | Install all items in a profile                                               |
+| `so uninstall <keys...> [--dry-run]`               | Uninstall catalog items by key                                               |
+| `so update [--dry-run]`                            | Upgrade APT (first), Flatpak, and all upgradeable external tools             |
+| `so clean [--yes]`                                 | Clean trash, thumbnails, `apt autoremove/clean`, and unused Flatpak runtimes |
+| `so all [--yes]`                                   | Run `so update` followed by `so clean`                                       |
 
 ## Diagnostics, Config & Lifecycle
 

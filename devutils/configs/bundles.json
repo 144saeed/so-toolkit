@@ -3,7 +3,15 @@
     "full": {
       "root": ".",
       "max_depth": 8,
-      "ignore": [".git", ".venv", "__pycache__", "devutils"]
+      "ignore": [
+        ".git",
+        ".venv",
+        "__pycache__",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".obsidian",
+        "/devutils"
+      ]
     }
   },
   "repomix": {

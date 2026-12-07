@@ -9,6 +9,10 @@ REPORTS_DIR = Path("devutils/reports")
 
 def is_ignored(name: str, rel_path: str, ignore_patterns: list[str]) -> bool:
     for pat in ignore_patterns:
+        if pat.startswith("/"):
+            if fnmatch.fnmatch(rel_path, pat[1:]):
+                return True
+            continue
         if "/" in pat:
             if fnmatch.fnmatch(rel_path, pat):
                 return True

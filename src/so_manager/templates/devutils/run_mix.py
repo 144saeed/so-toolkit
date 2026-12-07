@@ -31,6 +31,10 @@ BASE_REPOMIX_CONFIG = {
             "**/.venv/**",
             "**/__pycache__/**",
             "*.tmp",
+            "uv.lock",
+            "package-lock.json",
+            "pnpm-lock.yaml",
+            "poetry.lock",
         ],
     },
 }
@@ -177,7 +181,7 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
     merged["output"]["filePath"] = str(out_file)
 
     repomix_bin = shutil.which("repomix")
-    cmd_prefix = [repomix_bin] if repomix_bin else ["npx", "--yes", "repomix@0.2.2"]
+    cmd_prefix = [repomix_bin] if repomix_bin else ["npx", "--yes", "repomix@1.2.0"]
 
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".json", delete=True, encoding="utf-8"
