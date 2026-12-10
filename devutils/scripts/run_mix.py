@@ -32,6 +32,8 @@ BASE_REPOMIX_CONFIG = {
             "**/__pycache__/**",
             "*.tmp",
             "uv.lock",
+            "Cargo.lock",
+            "**/target/**",
             "package-lock.json",
             "pnpm-lock.yaml",
             "poetry.lock",

@@ -15,6 +15,11 @@ alias so-bg='so bg'
 alias so-update='so update'
 alias so-clean='so clean'
 
+# Rust / Cargo toolchain binaries
+if [ -d "$HOME/.cargo/bin" ]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
+
 # Fast Node Manager (fnm) auto-environment
 if command -v fnm &>/dev/null; then
     eval "$(fnm env --use-on-cd)"

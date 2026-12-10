@@ -212,6 +212,13 @@ category = "Development"
 desc = "Fast Python package and project manager"
 binary = "uv"
 
+[custom.rustup]
+profile = "core"
+default = false
+category = "Development"
+desc = "Rust toolchain installer and version manager"
+binary = "rustup"
+
 [custom.fnm]
 profile = "core"
 default = true

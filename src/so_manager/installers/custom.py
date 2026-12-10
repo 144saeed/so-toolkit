@@ -59,6 +59,23 @@ def _install_uv() -> None:
     console.print("[green][✔] uv installed/updated.[/green]")
 
 
+@custom_handler("rustup")
+def _install_rustup() -> None:
+    if shutil.which("rustup"):
+        subprocess.run(["rustup", "update"], check=True)
+    else:
+        subprocess.run(
+            [
+                "bash",
+                "-c",
+                "curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path",
+            ],
+            check=True,
+        )
+    save_version("rustup", "managed")
+    console.print("[green][✔] rustup installed/updated.[/green]")
+
+
 @custom_handler("fnm")
 def _install_fnm() -> None:
     release = github_latest_release("Schniz/fnm")
@@ -289,7 +306,7 @@ class CustomInstaller(InstallerPlugin):
     method = "custom"
     supports_upgrade = True
     required = ("binary",)
-    _SELF_UPDATING = frozenset({"uv", "antigravity_cli"})
+    _SELF_UPDATING = frozenset({"uv", "antigravity_cli", "rustup"})
 
     def is_installed(self, item: CatalogItem) -> bool:
         return is_binary_installed(item.raw.get("binary", ""))
@@ -308,6 +325,14 @@ class CustomInstaller(InstallerPlugin):
             return
         utils.BIN_DIR.mkdir(parents=True, exist_ok=True)
         handler()
+
+    def uninstall(self, item: CatalogItem) -> None:
+        if item.key == "rustup" and shutil.which("rustup"):
+            subprocess.run(["rustup", "self", "uninstall", "-y"], check=True)
+            utils.remove_version("rustup")
+            console.print("[green][✔] rustup removed.[/green]")
+            return
+        super().uninstall(item)
 
 
 register_installer(CustomInstaller())

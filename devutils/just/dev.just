@@ -3,23 +3,25 @@ clean:
     @rm -f devutils/reports/*.txt devutils/reports/*.xml devutils/reports/*.md
     @echo "Reports cleaned."
 
-# Check Python code quality and imports with ruff (skips non-Python projects)
+# Check Python (ruff) and Rust (clippy) code quality
 lint:
     @if command -v ruff >/dev/null 2>&1 && { [ -f pyproject.toml ] || find . -maxdepth 4 -not -path '*/.venv/*' -not -path '*/node_modules/*' -name '*.py' -print -quit | grep -q .; }; then \
         ruff check .; \
-    else \
-        echo "[SKIP] No Python files detected or ruff not installed."; \
+    fi
+    @if [ -f Cargo.toml ] && command -v cargo >/dev/null 2>&1; then \
+        cargo clippy --all-targets -- -D warnings; \
     fi
 
-# Auto-fix Python lint issues and format code with ruff
+# Auto-fix and format Python (ruff) and Rust (rustfmt/clippy) code
 fix:
     @if command -v ruff >/dev/null 2>&1 && { [ -f pyproject.toml ] || find . -maxdepth 4 -not -path '*/.venv/*' -not -path '*/node_modules/*' -name '*.py' -print -quit | grep -q .; }; then \
         ruff check --fix . && ruff format .; \
-    else \
-        echo "[SKIP] No Python files detected or ruff not installed."; \
+    fi
+    @if [ -f Cargo.toml ] && command -v cargo >/dev/null 2>&1; then \
+        cargo fmt && cargo clippy --fix --allow-dirty; \
     fi
 
-# Run pytest if tests/ or test_*.py files and pytest are available
+# Run pytest and/or cargo test if applicable
 test:
     @if { [ -d tests ] || find . -maxdepth 4 -not -path '*/.venv/*' -not -path '*/node_modules/*' -name 'test_*.py' -print -quit | grep -q .; }; then \
         if [ -x .venv/bin/pytest ]; then \
@@ -29,8 +31,9 @@ test:
         else \
             echo "[SKIP] pytest not installed."; \
         fi; \
-    else \
-        echo "[SKIP] No tests detected."; \
+    fi
+    @if [ -f Cargo.toml ] && command -v cargo >/dev/null 2>&1; then \
+        cargo test; \
     fi
 
 # Scan all .venv directories and save installed packages to devutils/reports/env-status.txt

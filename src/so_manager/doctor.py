@@ -37,6 +37,9 @@ def run_doctor() -> None:
         ("fnm", "so install fnm"),
         ("node", "fnm install --lts"),
         ("git", "sudo apt install git"),
+        ("rustup", "so install rustup"),
+        ("cargo", "so install rustup"),
+        ("rustc", "so install rustup"),
     ]
     for tool, fix_hint in cli_tools:
         path = shutil.which(tool)
@@ -65,13 +68,26 @@ def run_doctor() -> None:
     )
 
     # 4. PATH & Repository Root
+    path_entries = os.environ.get("PATH", "").split(":")
     local_bin = str(Path.home() / ".local" / "bin")
-    in_path = local_bin in os.environ.get("PATH", "").split(":")
+    in_path = local_bin in path_entries
     checks.append(
         (
             "PATH (~/.local/bin)",
             in_path,
             "Configured" if in_path else "Add ~/.local/bin to PATH in ~/.zshrc",
+        )
+    )
+
+    cargo_bin = str(Path.home() / ".cargo" / "bin")
+    cargo_in_path = cargo_bin in path_entries
+    checks.append(
+        (
+            "PATH (~/.cargo/bin)",
+            cargo_in_path,
+            "Configured"
+            if cargo_in_path
+            else "Add ~/.cargo/bin to PATH (source ~/.zshrc)",
         )
     )
 

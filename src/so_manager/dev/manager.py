@@ -37,6 +37,9 @@ def _update_gitignore(project_dir: Path) -> None:
             ]
         )
 
+    if (project_dir / "Cargo.toml").exists():
+        patterns.extend(["# Rust", "target/"])
+
     added = False
     for pat in patterns:
         if pat not in existing:

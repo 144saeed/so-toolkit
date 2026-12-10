@@ -220,5 +220,48 @@ def test_self_updating_custom_ownership(monkeypatch) -> None:
         "zotero", "custom", "core", True, "Docs", "", {"binary": "zotero"}
     )
 
+    rustup_item = CatalogItem(
+        "rustup", "custom", "core", False, "Dev", "", {"binary": "rustup"}
+    )
+
     assert installer.is_managed(uv_item) is True
+    assert installer.is_managed(rustup_item) is True
     assert installer.is_managed(zotero_item) is False
+
+
+def test_cargo_installer_managed_and_install(monkeypatch) -> None:
+    from so_manager.installers.cargo import CargoInstaller
+
+    calls: list[list[str]] = []
+    monkeypatch.setattr(
+        "so_manager.installers.cargo.shutil.which",
+        lambda name: "/usr/bin/cargo" if name == "cargo" else None,
+    )
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        if cmd == ["cargo", "install", "--list"]:
+            return SimpleNamespace(
+                returncode=0,
+                stdout="bacon v3.0.0:\n    bacon\nripgrep v14.0.0:\n    rg\n",
+            )
+        return SimpleNamespace(returncode=0, stdout="")
+
+    monkeypatch.setattr("so_manager.installers.cargo.subprocess.run", fake_run)
+
+    installer = CargoInstaller()
+    bacon = CatalogItem(
+        "bacon", "cargo", "core", False, "Dev", "", {"package": "bacon", "locked": True}
+    )
+    other = CatalogItem(
+        "other", "cargo", "core", False, "Dev", "", {"package": "other"}
+    )
+
+    assert installer.is_managed(bacon) is True
+    assert installer.is_managed(other) is False
+
+    installer.install(bacon)
+    installer.uninstall(bacon)
+
+    assert ["cargo", "install", "--locked", "bacon"] in calls
+    assert ["cargo", "uninstall", "bacon"] in calls
