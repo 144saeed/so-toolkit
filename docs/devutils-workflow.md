@@ -17,9 +17,9 @@ so dev update        # Upgrade core scripts without touching user configs
 | Command              | Action                                                                     |
 | -------------------- | -------------------------------------------------------------------------- |
 | `just`               | List all recipes and show configured trees/bundles                         |
-| `just lint`          | Run `ruff check .` (auto-skips non-Python projects)                        |
-| `just fix`           | Run `ruff check --fix . && ruff format .`                                  |
-| `just test`          | Run `pytest` if tests exist (auto-skips otherwise)                         |
+| `just lint`          | Run `ruff check .` (Python) and/or `cargo clippy` (Rust)                   |
+| `just fix`           | Run `ruff check --fix . && ruff format .` and/or `cargo fmt` + `clippy`    |
+| `just test`          | Run `pytest` and/or `cargo test` if applicable                             |
 | `just env-check`     | Scan `.venv` directories and save packages to `env-status.txt`             |
 | `just freeze`        | Freeze paired `.venv` environments to `requirements.lock.txt`              |
 | `just prep`          | Run `fix`, then rebuild all trees and `repomix` bundles                    |

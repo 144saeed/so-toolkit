@@ -19,6 +19,7 @@ Any `[method.key]` section in `~/.config/so/catalog.toml` merges with or overrid
 | `flatpak` | `app_id` | `profile`, `default`, `category`, `desc` |
 | `github` | `repo`, `asset_pattern`, `binary` | `extra_binaries`, `install_type = "deb"` |
 | `uv_tool` | `package` | `binary` (defaults to `key`) |
+| `cargo` | `package` | `binary` (defaults to `key`), `locked`, `binstall` |
 | `git_repo` | `url` | `install_mode` (defaults to `symlink`), `bin_target`, `source_script`, `binary`, `package` |
 | `custom` | Python handler registered via `@custom_handler` | `binary` |
 

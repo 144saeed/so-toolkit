@@ -34,8 +34,8 @@ from so_manager.installers import register_installer
 from so_manager.installers.base import CatalogItem, InstallerPlugin
 
 
-class CargoInstaller(InstallerPlugin):
-    method = "cargo"
+class GoInstaller(InstallerPlugin):
+    method = "go"
     supports_upgrade = True
 
     def is_installed(self, item: CatalogItem) -> bool:
@@ -46,14 +46,14 @@ class CargoInstaller(InstallerPlugin):
     def install(self, item: CatalogItem) -> None:
         import subprocess
 
-        subprocess.run(["cargo", "install", item.raw["package"]], check=True)
+        subprocess.run(["go", "install", item.raw["package"]], check=True)
 
 
-register_installer(CargoInstaller())
+register_installer(GoInstaller())
 ```
 
-Then use `[cargo.ripgrep]` directly in `~/.config/so/catalog.toml`.
+Then use [go.lazygit] directly in ~/.config/so/catalog.toml.
 
 ## Execution Order & `sudo` Security
 
-`so update` and `so all` execute in three phases: `sudo apt` operations first (Phase 1), `flatpak` updates (Phase 2), and managed `github`, `uv_tool`, `git_repo`, and `custom` tools (Phase 3). Running `apt` upfront avoids keeping `sudo` credentials alive during slow user-space transfers, though `.deb`-based GitHub releases may still request `sudo` when installed in Phase 3.
+`so update` and `so all` execute in three phases: `sudo apt` operations first (Phase 1), `flatpak` updates (Phase 2), and managed `github`, `uv_tool`, `cargo`, `git_repo`, and `custom` tools (Phase 3). Running `apt` upfront avoids keeping `sudo` credentials alive during slow user-space transfers, though `.deb`-based GitHub releases may still request `sudo` when installed in Phase 3.
