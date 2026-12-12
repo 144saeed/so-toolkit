@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -97,19 +98,58 @@ def show_status() -> None:
     print(f"{'TOTAL':<32} | {'':>10} | {total_tokens:>12,}\n")
 
 
-def copy_to_clipboard(target: str) -> None:
-    candidates = [
-        REPORTS_DIR / target,
-        REPORTS_DIR / f"{target}.txt",
-        REPORTS_DIR / f"repomix-{target}.txt",
-        REPORTS_DIR / f"tree-{target}.txt",
-    ]
-    found = next((p for p in candidates if p.exists() and p.is_file()), None)
-    if not found:
-        print(f"Error: Could not find report matching '{target}' in {REPORTS_DIR}/")
-        sys.exit(1)
+_SIZE_UNITS = {
+    "b": 1,
+    "kb": 1024,
+    "k": 1024,
+    "mb": 1024**2,
+    "m": 1024**2,
+    "gb": 1024**3,
+    "g": 1024**3,
+}
 
-    text = found.read_text(encoding="utf-8")
+
+def _parse_byte_size(value: float | str) -> int:
+    if isinstance(value, bool):
+        raise TypeError(f"Invalid size value: {value}")
+    if isinstance(value, (int, float)):
+        size = int(value)
+        if size <= 0:
+            raise ValueError(f"Size must be positive: {value}")
+        return size
+    if isinstance(value, str):
+        match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([a-zA-Z]*)\s*", value)
+        if match:
+            num = float(match.group(1))
+            unit = match.group(2).lower() or "b"
+            if unit in _SIZE_UNITS and num > 0:
+                return int(num * _SIZE_UNITS[unit])
+    raise ValueError(f"Invalid byte size specification: {value!r}")
+
+
+def _find_bundle_outputs(out_file: Path) -> list[Path]:
+    if out_file.exists() and out_file.is_file():
+        return [out_file]
+
+    parent = out_file.parent
+    if not parent.exists():
+        return []
+
+    stem = out_file.stem
+    suffix = out_file.suffix
+    pattern = re.compile(rf"^{re.escape(stem)}\.(\d+){re.escape(suffix)}$")
+    parts: list[tuple[int, Path]] = []
+    for candidate in parent.iterdir():
+        if candidate.is_file():
+            m = pattern.match(candidate.name)
+            if m:
+                parts.append((int(m.group(1)), candidate))
+
+    parts.sort(key=lambda item: item[0])
+    return [p for _, p in parts]
+
+
+def _write_clipboard_text(text: str) -> None:
     if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
         subprocess.run(["wl-copy"], input=text, text=True, check=True)
     elif shutil.which("xclip"):
@@ -122,7 +162,110 @@ def copy_to_clipboard(target: str) -> None:
         print("Error: No clipboard tool found (install wl-copy or xclip).")
         sys.exit(1)
 
-    print(f"[OK] Copied {found.name} ({len(text) // 4:,} est. tokens) to clipboard.")
+
+def _select_parts_fzf(available: list[str]) -> list[str]:
+    if not shutil.which("fzf") or not available:
+        return []
+    res = subprocess.run(
+        [
+            "fzf",
+            "--multi",
+            "--prompt",
+            "Select part(s) (TAB to mark, ENTER to confirm) > ",
+            "--layout=reverse",
+            "--border=rounded",
+        ],
+        input="\n".join(available),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return []
+    return [line.strip() for line in res.stdout.splitlines() if line.strip()]
+
+
+def _resolve_part_selector(target: str) -> list[Path]:
+    match = re.fullmatch(r"([a-zA-Z0-9_-]+)\.(\*|\d+(?:[-,]\d+)*)", target)
+    if not match:
+        return []
+
+    bundle_name, spec = match.group(1), match.group(2)
+    split_parts = _find_bundle_outputs(REPORTS_DIR / f"repomix-{bundle_name}.txt")
+    if not split_parts:
+        return []
+
+    if spec == "*":
+        return split_parts
+
+    by_num: dict[int, Path] = {}
+    for p in split_parts:
+        m = re.search(r"\.(\d+)\.[^.]+$", p.name)
+        if m:
+            by_num[int(m.group(1))] = p
+
+    selected: list[Path] = []
+    for token in spec.split(","):
+        if "-" in token:
+            start_s, end_s = token.split("-", 1)
+            start, end = int(start_s), int(end_s)
+            for idx in range(start, end + 1):
+                if idx in by_num and by_num[idx] not in selected:
+                    selected.append(by_num[idx])
+        else:
+            idx = int(token)
+            if idx in by_num and by_num[idx] not in selected:
+                selected.append(by_num[idx])
+    return selected
+
+
+def copy_to_clipboard(target: str) -> None:
+    candidates = [
+        REPORTS_DIR / target,
+        REPORTS_DIR / f"{target}.txt",
+        REPORTS_DIR / f"repomix-{target}.txt",
+        REPORTS_DIR / f"tree-{target}.txt",
+    ]
+    found_single = next((p for p in candidates if p.exists() and p.is_file()), None)
+    files_to_copy: list[Path] = [found_single] if found_single else []
+
+    if not files_to_copy:
+        files_to_copy = _resolve_part_selector(target)
+
+    if not files_to_copy:
+        split_parts = _find_bundle_outputs(REPORTS_DIR / f"repomix-{target}.txt")
+        if len(split_parts) == 1:
+            files_to_copy = [split_parts[0]]
+        elif len(split_parts) > 1:
+            selected_names = _select_parts_fzf([p.name for p in split_parts])
+            if selected_names:
+                files_to_copy = [REPORTS_DIR / name for name in selected_names]
+            else:
+                files_to_copy = [split_parts[0]]
+                print(
+                    f"[INFO] Multiple split parts found ({len(split_parts)} files); "
+                    f"defaulting to {split_parts[0].name}."
+                )
+
+    if not files_to_copy:
+        print(f"Error: Could not find report matching '{target}' in {REPORTS_DIR}/")
+        sys.exit(1)
+
+    if len(files_to_copy) == 1:
+        text = files_to_copy[0].read_text(encoding="utf-8")
+        _write_clipboard_text(text)
+        print(
+            f"[OK] Copied {files_to_copy[0].name} ({len(text) // 4:,} est. tokens) to clipboard."
+        )
+    else:
+        combined = "\n\n".join(
+            p.read_text(encoding="utf-8").strip() for p in files_to_copy
+        )
+        _write_clipboard_text(combined)
+        names = ", ".join(p.name for p in files_to_copy)
+        print(
+            f"[OK] Copied {len(files_to_copy)} parts ({names} — ~{len(combined) // 4:,} est. tokens) to clipboard."
+        )
 
 
 def sync_just_modules() -> None:
@@ -178,12 +321,21 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
         _deep_merge(merged["ignore"], user_ignore)
         merged["ignore"]["customPatterns"].extend(extra)
 
+    if "splitOutput" in merged["output"]:
+        try:
+            merged["output"]["splitOutput"] = _parse_byte_size(
+                merged["output"]["splitOutput"]
+            )
+        except (ValueError, TypeError) as exc:
+            print(f"[ERROR] Invalid splitOutput in profile '{name}': {exc}")
+            sys.exit(1)
+
     raw_out = Path(merged["output"]["filePath"])
     out_file = REPORTS_DIR / raw_out if len(raw_out.parts) == 1 else raw_out
     merged["output"]["filePath"] = str(out_file)
 
     repomix_bin = shutil.which("repomix")
-    cmd_prefix = [repomix_bin] if repomix_bin else ["npx", "--yes", "repomix@1.2.0"]
+    cmd_prefix = [repomix_bin] if repomix_bin else ["npx", "--yes", "repomix@latest"]
 
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".json", delete=True, encoding="utf-8"
@@ -199,9 +351,11 @@ def run_bundle(name: str, profile_cfg: dict, is_system: bool = False) -> None:
 
     if not is_system and NOTES_PATH.exists():
         notes_text = NOTES_PATH.read_text(encoding="utf-8").strip()
-        if notes_text and out_file.exists():
-            original = out_file.read_text(encoding="utf-8")
-            out_file.write_text(
+        output_files = _find_bundle_outputs(out_file)
+        if notes_text and output_files:
+            first_file = output_files[0]
+            original = first_file.read_text(encoding="utf-8")
+            first_file.write_text(
                 f"<project_notes>\n{notes_text}\n</project_notes>\n\n{original}",
                 encoding="utf-8",
             )

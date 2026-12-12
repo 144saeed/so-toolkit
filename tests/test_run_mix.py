@@ -109,3 +109,118 @@ def test_bg_engine_handles_empty_bing(monkeypatch, tmp_path: Path) -> None:
 
     monkeypatch.setattr(engine.urllib.request, "urlopen", lambda *a, **kw: FakeResp())
     assert engine._fetch_bing(tmp_path / "b.jpg") is False
+
+
+def test_parse_byte_size() -> None:
+    import pytest
+
+    run_mix = _load_run_mix()
+    assert run_mix._parse_byte_size(500000) == 500000
+    assert run_mix._parse_byte_size("500kb") == 500 * 1024
+    assert run_mix._parse_byte_size("1.5 MB") == int(1.5 * 1024 * 1024)
+    assert run_mix._parse_byte_size("2gb") == 2 * 1024**3
+
+    with pytest.raises(ValueError):
+        run_mix._parse_byte_size("0kb")
+    with pytest.raises(ValueError):
+        run_mix._parse_byte_size("invalid")
+
+
+def test_run_bundle_split_output_and_latest_fallback(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import json
+
+    run_mix = _load_run_mix()
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    notes = tmp_path / "notes.md"
+    notes.write_text("Important project context", encoding="utf-8")
+
+    monkeypatch.setattr(run_mix, "REPORTS_DIR", reports)
+    monkeypatch.setattr(run_mix, "NOTES_PATH", notes)
+    monkeypatch.setattr(run_mix.shutil, "which", lambda _: None)
+
+    recorded_cmds: list[list[str]] = []
+    recorded_cfg: dict = {}
+
+    def fake_run(cmd: list[str], **kwargs):
+        recorded_cmds.append(cmd)
+        cfg_path = Path(cmd[cmd.index("-c") + 1])
+        recorded_cfg.update(json.loads(cfg_path.read_text(encoding="utf-8")))
+        (reports / "repomix-all.1.txt").write_text("part 1 body", encoding="utf-8")
+        (reports / "repomix-all.2.txt").write_text("part 2 body", encoding="utf-8")
+
+    monkeypatch.setattr(run_mix.subprocess, "run", fake_run)
+
+    run_mix.run_bundle(
+        "all",
+        {"include": ["**/*"], "output": {"splitOutput": "500kb"}},
+        is_system=False,
+    )
+
+    assert recorded_cmds[0][:3] == ["npx", "--yes", "repomix@latest"]
+    assert recorded_cfg["output"]["splitOutput"] == 500 * 1024
+
+    part1 = (reports / "repomix-all.1.txt").read_text(encoding="utf-8")
+    part2 = (reports / "repomix-all.2.txt").read_text(encoding="utf-8")
+    assert part1.startswith(
+        "<project_notes>\nImportant project context\n</project_notes>"
+    )
+    assert "part 1 body" in part1
+    assert part2 == "part 2 body"
+
+
+def test_copy_to_clipboard_split_parts(tmp_path: Path, monkeypatch) -> None:
+    run_mix = _load_run_mix()
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "repomix-all.1.txt").write_text("content part 1", encoding="utf-8")
+    (reports / "repomix-all.2.txt").write_text("content part 2", encoding="utf-8")
+    (reports / "repomix-all.3.txt").write_text("content part 3", encoding="utf-8")
+
+    monkeypatch.setattr(run_mix, "REPORTS_DIR", reports)
+    monkeypatch.setattr(
+        run_mix, "_select_parts_fzf", lambda opts: ["repomix-all.2.txt"]
+    )
+
+    copied: list[str] = []
+    monkeypatch.setattr(run_mix, "_write_clipboard_text", copied.append)
+
+    run_mix.copy_to_clipboard("all")
+    assert copied == ["content part 2"]
+
+    copied.clear()
+    run_mix.copy_to_clipboard("all.1")
+    assert copied == ["content part 1"]
+
+    copied.clear()
+    run_mix.copy_to_clipboard("all.1,3")
+    assert copied == ["content part 1\n\ncontent part 3"]
+
+    copied.clear()
+    run_mix.copy_to_clipboard("all.*")
+    assert copied == ["content part 1\n\ncontent part 2\n\ncontent part 3"]
+
+
+def test_copy_to_clipboard_multi_select_combines_parts(
+    tmp_path: Path, monkeypatch
+) -> None:
+    run_mix = _load_run_mix()
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "repomix-all.1.txt").write_text("first part", encoding="utf-8")
+    (reports / "repomix-all.2.txt").write_text("second part", encoding="utf-8")
+
+    monkeypatch.setattr(run_mix, "REPORTS_DIR", reports)
+    monkeypatch.setattr(
+        run_mix,
+        "_select_parts_fzf",
+        lambda opts: ["repomix-all.1.txt", "repomix-all.2.txt"],
+    )
+
+    copied: list[str] = []
+    monkeypatch.setattr(run_mix, "_write_clipboard_text", copied.append)
+
+    run_mix.copy_to_clipboard("all")
+    assert copied == ["first part\n\nsecond part"]
